@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ClassDesk – Tuition Classes Manager (Demo)</title>
+<style>
+:root{--bg:#f3f5fb;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e4e8f2;--pri:#4f46e5;--pri2:#7c3aed;--ok:#059669;--okbg:#d1fae5;--warn:#b45309;--warnbg:#fef3c7;--bad:#dc2626;--badbg:#fee2e2;--r:16px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"Segoe UI",Inter,Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+header{background:linear-gradient(120deg,#0f172a,#1e1b4b 60%,#3730a3);color:#fff;position:sticky;top:0;z-index:20}
+.hwrap{max-width:1180px;margin:auto;padding:12px 20px;display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+.logo{font-weight:800;font-size:20px;letter-spacing:-.3px;display:flex;align-items:center;gap:10px}
+.logo i{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#818cf8,#c084fc);display:grid;place-items:center;font-style:normal;font-size:17px}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav button{background:transparent;border:0;color:#c7d2fe;padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:600}
+nav button:hover{background:rgba(255,255,255,.1)}
+nav button.on{background:#fff;color:#312e81}
+.demo{margin-left:auto;font-size:12px;background:rgba(255,255,255,.14);padding:4px 10px;border-radius:99px}
+main{max-width:1180px;margin:auto;padding:22px 20px 60px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px}
+.stat{background:var(--card);border-radius:var(--r);padding:16px 18px;box-shadow:0 1px 3px rgba(15,23,42,.06)}
+.stat small{color:var(--mut);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+.stat b{display:block;font-size:26px;letter-spacing:-.5px;margin-top:2px}
+.stat.bad b{color:var(--bad)}.stat.ok b{color:var(--ok)}
+.card{background:var(--card);border-radius:var(--r);box-shadow:0 1px 3px rgba(15,23,42,.06);padding:20px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 14px;cursor:pointer;font-weight:600}
+.btn:hover{background:#f8fafc}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}.btn.pri:hover{background:#4338ca}
+.btn.ghost{border-color:transparent;color:var(--mut)}
+.btn.sm{padding:4px 10px;font-size:13px}
+.btn.danger{color:var(--bad)}
+.search{position:relative;margin-bottom:18px}
+.search input{width:100%;padding:16px 18px 16px 50px;font-size:18px;border:2px solid var(--line);border-radius:14px;background:#fff;outline:none;box-shadow:0 4px 14px rgba(79,70,229,.07)}
+.search input:focus{border-color:var(--pri)}
+.search span{position:absolute;left:18px;top:50%;transform:translateY(-50%);font-size:20px;opacity:.6}
+.split{display:grid;grid-template-columns:300px 1fr;gap:18px;align-items:start}
+.list{display:flex;flex-direction:column;gap:6px;max-height:620px;overflow:auto}
+.item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;cursor:pointer;border:1px solid transparent;background:#fff}
+.item:hover{background:#f8faff}.item.on{border-color:var(--pri);background:#eef2ff}
+.av{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#a5b4fc,#d8b4fe);color:#312e81;display:grid;place-items:center;font-weight:800;flex:none}
+.item .nm{font-weight:700;line-height:1.2}.item .sb{font-size:12px;color:var(--mut)}
+mark{background:#fde68a;border-radius:3px;padding:0 1px}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap}
+.pill.ok{background:var(--okbg);color:#065f46}.pill.warn{background:var(--warnbg);color:var(--warn)}.pill.bad{background:var(--badbg);color:#b91c1c}.pill.mut{background:#eef0f6;color:var(--mut)}
+.rec h2{margin:0;font-size:24px;letter-spacing:-.4px}
+.rhead{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.rhead .av{width:56px;height:56px;font-size:20px;border-radius:16px}
+.rhead .acts{margin-left:auto;display:flex;gap:6px}
+.grid2{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
+.kv{background:#f7f8fc;border-radius:12px;padding:10px 12px}
+.kv small{display:block;color:var(--mut);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.kv b{font-size:14px;word-break:break-word}
+h4{margin:18px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut);display:flex;align-items:center;gap:10px}
+h4 .btn{margin-left:auto;text-transform:none;letter-spacing:0}
+.bar{height:10px;background:#e8ebf4;border-radius:99px;overflow:hidden;margin:6px 0 4px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#34d399,#059669);border-radius:99px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.4px;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:9px 10px;border-bottom:1px solid #f0f2f8}
+tr.row:hover td{background:#f8faff;cursor:pointer}
+.r{text-align:right}
+textarea.notes{width:100%;min-height:64px;border:1px solid var(--line);border-radius:12px;padding:10px;resize:vertical}
+.empty{padding:50px 20px;text-align:center;color:var(--mut)}
+.empty b{display:block;font-size:18px;color:var(--ink);margin-bottom:4px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.chip{border:1px solid var(--line);background:#fff;padding:5px 12px;border-radius:99px;cursor:pointer;font-size:13px;font-weight:600}
+.chip:hover{border-color:var(--pri);color:var(--pri)}.chip.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.tabhead{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.tabhead h2{margin:0;font-size:22px}
+.modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.5);display:grid;place-items:center;z-index:50;padding:16px}
+.modal{background:#fff;border-radius:18px;padding:22px;width:100%;max-width:460px;max-height:92vh;overflow:auto}
+.modal h3{margin:0 0 12px}
+.fld{display:block;margin-bottom:10px;font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.4px}
+.fld input,.fld select{display:block;width:100%;margin-top:4px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;font-size:15px;text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mact{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 18px;border-radius:12px;z-index:99;font-weight:600}
+.ask{display:flex;gap:10px}
+.ask textarea{flex:1;border:2px solid var(--line);border-radius:14px;padding:14px;font-size:16px;min-height:70px;resize:vertical;outline:none}
+.ask textarea:focus{border-color:var(--pri)}
+.ask .btn{align-self:stretch;padding:0 22px;font-size:16px}
+.und{background:#eef2ff;border-radius:12px;padding:10px 14px;margin:12px 0;font-size:14px}
+.und .pill{background:#fff;color:#3730a3;margin:2px 3px 2px 0;border:1px solid #c7d2fe}
+.und.err{background:var(--warnbg)}
+.sheetwrap{margin-top:16px}
+.sheet{background:#fff;border:1px solid var(--line);border-radius:6px;padding:34px 40px;max-width:820px;margin:0 auto;font-family:Georgia,"Times New Roman",serif;box-shadow:0 8px 28px rgba(15,23,42,.09)}
+.sh-head{text-align:center;border-bottom:2px solid #111;padding-bottom:10px;margin-bottom:12px}
+.inst{font-size:22px;font-weight:700;letter-spacing:.5px}
+.ttl{font-size:16px;margin-top:2px}
+.meta{display:flex;justify-content:space-between;font-weight:700;margin-top:10px;font-size:14px}
+.sec{margin-top:16px}
+.sec h5{margin:0 0 2px;font-size:15px;display:flex;justify-content:space-between;border-bottom:1px solid #999;padding-bottom:3px}
+.sec em{font-size:13px;color:#444;display:block;margin-bottom:6px}
+.q{display:flex;gap:8px;margin:7px 0;font-size:15px;align-items:flex-start}
+.q .t{flex:1}.q .qm{font-weight:700;white-space:nowrap}
+.q .swap{border:0;background:#eef2ff;color:var(--pri);border-radius:6px;cursor:pointer;font-weight:700;padding:0 6px;font-family:sans-serif}
+.pbar{display:flex;gap:8px;max-width:820px;margin:0 auto 10px;align-items:center;flex-wrap:wrap}
+.pbar input{border:1px solid var(--line);border-radius:10px;padding:7px 10px;width:220px}
+.mix{font:12px sans-serif;color:var(--mut);text-align:center;margin-top:12px}
+footer{text-align:center;color:var(--mut);font-size:12px;margin-top:30px}
+footer a{color:var(--mut);cursor:pointer;text-decoration:underline}
+@media(max-width:860px){.stats{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr}.grid2{grid-template-columns:1fr 1fr}.list{max-height:240px}.sheet{padding:20px}.demo{display:none}}
+@media print{
+  .noprint,header,footer,.pbar,.swap{display:none!important}
+  body{background:#fff}main{padding:0;max-width:none}
+  .sheet{border:0;box-shadow:none;max-width:none;padding:0}
+}
+</style>
+</head>
+<body>
+<header class="noprint"><div class="hwrap">
+  <div class="logo"><i>🎓</i>ClassDesk</div>
+  <nav id="nav">
+    <button data-tab="lookup">Student Lookup</button>
+    <button data-tab="fees">Fees</button>
+    <button data-tab="paper">Paper Maker</button>
+  </nav>
+  <span class="demo">Demo · data saved in this browser</span>
+</div></header>
+<main id="app"></main>
+<footer class="noprint">ClassDesk demo · sample data only · <a id="reset">Reset demo data</a></footer>
+
+<script>
+/* ---------- helpers ---------- */
+const LS='classdesk_v1';
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const fdate=s=>new Date(s+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+const fmonth=d=>d.toLocaleDateString('en-IN',{month:'short',year:'numeric'});
+const initials=n=>n.split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
+function toast(m){const t=document.createElement('div');t.className='toast noprint';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2200)}
+
+/* ---------- data ---------- */
+function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function seed(){
+  const rnd=mulberry(7),now=new Date(),mk=(o)=>new Date(now.getFullYear(),now.getMonth()+o,1);
+  const S=[
+   ['Aarav Shah',9,'Maths + Science · 5–6 PM','Mr. Nilesh Shah','98200 11001',24000,6,4,0],
+   ['Diya Mehta',8,'All subjects · 6–7 PM','Mrs. Hetal Mehta','98200 11002',18000,6,5,0],
+   ['Rohan Patil',10,'Maths + Science · 5–6 PM','Mr. Sandeep Patil','98200 11003',30000,6,3,4000],
+   ['Isha Kulkarni',9,'English + SST · 4–5 PM','Mrs. Rekha Kulkarni','98200 11004',20000,5,5,0],
+   ['Vihaan Joshi',10,'All subjects · 6–7 PM','Mr. Anil Joshi','98200 11005',32000,8,4,0],
+   ['Anaya Desai',8,'Maths · 4–5 PM','Mrs. Pooja Desai','98200 11006',12000,6,6,0],
+   ['Kabir Nair',9,'Science · 5–6 PM','Mr. Suresh Nair','98200 11007',14000,5,2,1500],
+   ['Meera Iyer',10,'Maths + English · 6–7 PM','Mrs. Lakshmi Iyer','98200 11008',26000,6,6,0],
+   ['Aditya Gupta',8,'All subjects · 6–7 PM','Mr. Rajesh Gupta','98200 11009',18000,6,3,0],
+   ['Saanvi Reddy',9,'Maths + Science · 5–6 PM','Mr. Venkat Reddy','98200 11010',24000,6,5,2000],
+   ['Arjun Pawar',10,'Science + SST · 4–5 PM','Mr. Dattatray Pawar','98200 11011',22000,5,1,0],
+   ['Riya Sharma',8,'English + SST · 4–5 PM','Mrs. Neha Sharma','98200 11012',15000,5,5,0],
+   ['Yash Gandhi',9,'All subjects · 6–7 PM','Mr. Kunal Gandhi','98200 11013',27000,6,4,0],
+   ['Ananya Bhatt',10,'Maths · 4–5 PM','Mr. Hitesh Bhatt','98200 11014',16000,4,4,0]
+  ];
+  const subs=['Maths','Science','English','SST'];
+  return S.map((r,i)=>{
+    const [name,std,batch,parent,phone,total,months,paidN,extra]=r,start=mk(-4);
+    const inst=total/months,pays=[];
+    for(let k=0;k<paidN;k++){const d=new Date(start.getFullYear(),start.getMonth()+k,3+Math.floor(rnd()*4));if(d>now)break;
+      pays.push({date:iso(d),amount:Math.round(inst),mode:['UPI','Cash','UPI'][k%3],note:'Installment '+(k+1)})}
+    if(extra)pays.push({date:iso(new Date(now.getFullYear(),now.getMonth(),Math.max(1,now.getDate()-2))),amount:extra,mode:'Cash',note:'Part payment'});
+    const tests=[];for(let t=0;t<3;t++){const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()-10-t*14);
+      tests.push({date:iso(d),subject:subs[(i+t)%4],marks:Math.round(11+rnd()*9),out:20})}
+    return {id:'s'+(i+1),name,std,batch,parent,phone,total,months,start:start.getFullYear()+'-'+String(start.getMonth()+1).padStart(2,'0'),
+      joined:iso(new Date(now.getFullYear(),now.getMonth()-5,2)),payments:pays,tests,notes:i==2?'Weak in algebra – give extra practice sheets.':''}
+  });
+}
+let db;
+function load(){try{db=JSON.parse(localStorage.getItem(LS))}catch(e){}if(!db||!db.students){db={students:seed(),inst:'Your Tuition Classes'}}}
+function save(){localStorage.setItem(LS,JSON.stringify(db))}
+
+/* ---------- fee logic ---------- */
+function fees(s){
+  const [y,m]=s.start.split('-').map(Number),amt=s.total/s.months,now=new Date();now.setHours(0,0,0,0);
+  const paid=s.payments.reduce((a,p)=>a+p.amount,0);let left=paid,insts=[];
+  for(let i=0;i<s.months;i++){
+    const due=new Date(y,m-1+i,5),a=i==s.months-1?s.total-amt*(s.months-1):amt,p=Math.min(a,left);left-=p;
+    let st='Upcoming',cls='mut';
+    if(p>=a-0.5){st='Paid';cls='ok'}else if(due<now){st=p>0?'Overdue (part paid)':'Overdue';cls='bad'}else if(p>0){st='Part paid';cls='warn'}
+    insts.push({n:i+1,due,amt:a,paid:p,st,cls});
+  }
+  const balance=Math.max(0,s.total-paid),overdue=insts.filter(x=>x.cls=='bad').reduce((a,x)=>a+x.amt-x.paid,0);
+  return {paid,balance,insts,overdue,next:insts.find(x=>x.paid<x.amt-0.5)};
+}
+function status(s){const f=fees(s);return f.balance<=0?['Fees clear','ok']:f.overdue>0?[inr(f.overdue)+' overdue','bad']:[inr(f.balance)+' pending','warn']}
+
+/* ---------- state / router ---------- */
+let state={tab:'lookup',q:'',sel:null,filter:'all',paper:null,text:''};
+function go(t){state.tab=t;render()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b&&b.closest('nav'))go(b.dataset.tab)});
+$('#reset').onclick=()=>{if(confirm('Reset all demo data to the sample students?')){localStorage.removeItem(LS);load();state.sel=null;state.q='';render();toast('Demo data reset')}};
+function render(){
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab==state.tab));
+  ({lookup:rLookup,fees:rFees,paper:rPaper})[state.tab]();
+}
+function statsHTML(){
+  const now=new Date(),mo=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+  let col=0,pend=0,od=0;db.students.forEach(s=>{const f=fees(s);pend+=f.balance;if(f.overdue>0)od++;s.payments.forEach(p=>{if(p.date.startsWith(mo))col+=p.amount})});
+  return `<div class="stats noprint"><div class="stat"><small>Students</small><b>${db.students.length}</b></div>
+  <div class="stat ok"><small>Collected this month</small><b>${inr(col)}</b></div>
+  <div class="stat"><small>Total pending</small><b>${inr(pend)}</b></div>
+  <div class="stat bad"><small>Students overdue</small><b>${od}</b></div></div>`;
+}
+
+/* ---------- lookup ---------- */
+function matches(){const q=state.q.trim().toLowerCase();
+  const l=db.students.slice().sort((a,b)=>a.name.localeCompare(b.name));
+  const dq=q.replace(/\D/g,'');
+  return q?l.filter(s=>s.name.toLowerCase().includes(q)||s.parent.toLowerCase().includes(q)||(dq.length>=3&&s.phone.replace(/\D/g,'').includes(dq))):l}
+function hl(t,q){q=q.trim();if(!q)return esc(t);const i=t.toLowerCase().indexOf(q.toLowerCase());
+  return i<0?esc(t):esc(t.slice(0,i))+'<mark>'+esc(t.slice(i,i+q.length))+'</mark>'+esc(t.slice(i+q.length))}
+function rLookup(){
+  $('#app').innerHTML=statsHTML()+`
+  <div class="search noprint"><span>🔍</span><input id="q" autocomplete="off" placeholder="Type a student name to see their full record…" value="${esc(state.q)}"></div>
+  <div class="split"><div class="card noprint" style="padding:12px"><div class="list" id="list"></div>
+  <button class="btn pri" style="width:100%;margin-top:10px" id="add">+ Add new student</button></div><div class="card rec" id="rec"></div></div>`;
+  const q=$('#q');q.oninput=()=>{state.q=q.value;updLookup()};
+  $('#add').onclick=()=>studentModal();
+  updLookup(true);
+  if(state.q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}
+}
+function updLookup(){
+  const m=matches();
+  if(state.q.trim()&&!m.find(s=>s.id==state.sel))state.sel=m[0]?m[0].id:null;
+  $('#list').innerHTML=m.length?m.map(s=>{const st=status(s);return `<div class="item ${s.id==state.sel?'on':''}" data-id="${s.id}">
+    <div class="av">${initials(s.name)}</div><div style="flex:1;min-width:0"><div class="nm">${hl(s.name,state.q)}</div><div class="sb">Std ${s.std} · ${esc(s.batch.split('·')[0])}</div></div>
+    <span class="pill ${st[1]}">${st[1]=='ok'?'✓':st[1]=='bad'?'!':'•'}</span></div>`}).join(''):'<div class="empty">No student found for “'+esc(state.q)+'”</div>';
+  $('#list').querySelectorAll('.item').forEach(i=>i.onclick=()=>{state.sel=i.dataset.id;updLookup()});
+  const s=db.students.find(x=>x.id==state.sel);
+  $('#rec').innerHTML=s?recHTML(s):`<div class="empty"><b>Start typing a name</b>The student's full record — fees, payments, tests and notes — appears instantly.</div>`;
+  if(s)bindRec(s);
+}
+function recHTML(s){
+  const f=fees(s),st=status(s),pct=Math.min(100,f.paid/s.total*100);
+  const avg=s.tests.length?Math.round(s.tests.reduce((a,t)=>a+t.marks/t.out*100,0)/s.tests.length):null;
+  return `<div class="rhead"><div class="av">${initials(s.name)}</div><div><h2>${esc(s.name)}</h2>
+    <span class="pill mut">Std ${s.std}</span> <span class="pill ${st[1]}">${st[0]}</span></div>
+    <div class="acts noprint"><button class="btn sm" id="edit">Edit</button><button class="btn sm danger" id="del">Delete</button></div></div>
+  <div class="grid2"><div class="kv"><small>Batch / subjects</small><b>${esc(s.batch)}</b></div><div class="kv"><small>Parent</small><b>${esc(s.parent)}</b></div>
+  <div class="kv"><small>Phone</small><b>${esc(s.phone)}</b></div><div class="kv"><small>Joined</small><b>${fdate(s.joined)}</b></div></div>
+  <h4>Fee summary <button class="btn pri sm noprint" id="pay">+ Record payment</button></h4>
+  <div class="grid2" style="margin-bottom:6px"><div class="kv"><small>Total fee</small><b>${inr(s.total)}</b></div><div class="kv"><small>Paid</small><b style="color:var(--ok)">${inr(f.paid)}</b></div>
+  <div class="kv"><small>Balance</small><b style="color:${f.balance?'var(--bad)':'var(--ok)'}">${inr(f.balance)}</b></div>
+  <div class="kv"><small>Next due</small><b>${f.next?fmonth(f.next.due)+' · '+inr(f.next.amt-f.next.paid):'—'}</b></div></div>
+  <div class="bar"><i style="width:${pct}%"></i></div>
+  <table><tr><th>#</th><th>Due date</th><th class="r">Amount</th><th class="r">Paid</th><th>Status</th></tr>
+  ${f.insts.map(x=>`<tr><td>${x.n}</td><td>${fdate(iso(x.due))}</td><td class="r">${inr(x.amt)}</td><td class="r">${inr(x.paid)}</td><td><span class="pill ${x.cls}">${x.st}</span></td></tr>`).join('')}</table>
+  <h4>Payment history</h4>
+  ${s.payments.length?`<table><tr><th>Date</th><th>Mode</th><th>Note</th><th class="r">Amount</th></tr>${s.payments.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(p=>`<tr><td>${fdate(p.date)}</td><td>${esc(p.mode)}</td><td>${esc(p.note)}</td><td class="r"><b>${inr(p.amount)}</b></td></tr>`).join('')}</table>`:'<div style="color:var(--mut)">No payments yet.</div>'}
+  <h4>Test scores ${avg!==null?'· avg '+avg+'%':''} <button class="btn sm noprint" id="addtest">+ Add score</button></h4>
+  ${s.tests.length?`<table><tr><th>Date</th><th>Subject</th><th class="r">Marks</th></tr>${s.tests.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(t=>`<tr><td>${fdate(t.date)}</td><td>${esc(t.subject)}</td><td class="r"><b>${t.marks}/${t.out}</b></td></tr>`).join('')}</table>`:'<div style="color:var(--mut)">No tests recorded.</div>'}
+  <h4>Notes</h4><textarea class="notes" id="notes" placeholder="Teacher notes about this student…">${esc(s.notes)}</textarea>`;
+}
+function bindRec(s){
+  $('#edit').onclick=()=>studentModal(s);
+  $('#del').onclick=()=>{if(confirm('Delete '+s.name+' and all their records?')){db.students=db.students.filter(x=>x.id!=s.id);state.sel=null;save();rLookup();toast('Student deleted')}};
+  $('#pay').onclick=()=>payModal(s);
+  $('#addtest').onclick=()=>testModal(s);
+  $('#notes').onchange=e=>{s.notes=e.target.value;save();toast('Note saved')};
+}
+
+/* ---------- modals ---------- */
+function modal(title,body,onSave,label){
+  const m=document.createElement('div');m.className='modal-bg noprint';
+  m.innerHTML=`<div class="modal"><h3>${title}</h3><form>${body}<div class="mact"><button type="button" class="btn ghost" data-x>Cancel</button><button class="btn pri">${label||'Save'}</button></div></form></div>`;
+  document.body.appendChild(m);const f=m.querySelector('form');
+  m.querySelector('[data-x]').onclick=()=>m.remove();
+  m.addEventListener('mousedown',e=>{if(e.target===m)m.remove()});
+  f.onsubmit=e=>{e.preventDefault();if(onSave(Object.fromEntries(new FormData(f))))m.remove()};
+  const i=f.querySelector('input,select');i&&i.focus();
+}
+function studentModal(s){
+  const n=!s,d=new Date(),sm=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+  s=s||{name:'',std:9,batch:'',parent:'',phone:'',total:20000,months:6,start:sm};
+  modal(n?'Add new student':'Edit student',`
+  <label class="fld">Student name<input name="name" required value="${esc(s.name)}"></label>
+  <div class="two"><label class="fld">Standard<select name="std">${[8,9,10].map(x=>`<option ${x==s.std?'selected':''}>${x}</option>`).join('')}</select></label>
+  <label class="fld">Batch / subjects<input name="batch" required placeholder="Maths + Science · 5–6 PM" value="${esc(s.batch)}"></label></div>
+  <div class="two"><label class="fld">Parent name<input name="parent" required value="${esc(s.parent)}"></label>
+  <label class="fld">Parent phone<input name="phone" required value="${esc(s.phone)}"></label></div>
+  <div class="two"><label class="fld">Total fee (₹)<input name="total" type="number" min="0" required value="${s.total}"></label>
+  <label class="fld">Installments (months)<input name="months" type="number" min="1" max="12" required value="${s.months}"></label></div>
+  <label class="fld">First installment month<input name="start" type="month" required value="${s.start}"></label>`,
+  f=>{Object.assign(s,{name:f.name.trim(),std:+f.std,batch:f.batch.trim(),parent:f.parent.trim(),phone:f.phone.trim(),total:+f.total,months:+f.months,start:f.start});
+    if(n){Object.assign(s,{id:'s'+Date.now(),joined:iso(new Date()),payments:[],tests:[],notes:''});db.students.push(s)}
+    save();state.sel=s.id;if(n)state.q='';state.tab=='fees'?rFees():rLookup();toast(n?'Student added':'Saved');return true},n?'Add student':'Save');
+}
+function payModal(s,after){
+  const f=fees(s),def=f.next?Math.round(f.next.amt-f.next.paid):0;
+  modal('Record payment — '+esc(s.name),`
+  <div class="two"><label class="fld">Amount (₹)<input name="amount" type="number" min="1" required value="${def||''}"></label>
+  <label class="fld">Date<input name="date" type="date" required value="${iso(new Date())}"></label></div>
+  <div class="two"><label class="fld">Mode<select name="mode"><option>UPI</option><option>Cash</option><option>Cheque</option></select></label>
+  <label class="fld">Note<input name="note" placeholder="optional"></label></div>
+  <div style="color:var(--mut);font-size:13px;margin-bottom:6px">Balance due: <b>${inr(f.balance)}</b></div>`,
+  v=>{const a=+v.amount;if(a>f.balance+0.5&&!confirm('This is more than the balance due ('+inr(f.balance)+'). Record anyway?'))return false;
+    s.payments.push({date:v.date,amount:a,mode:v.mode,note:v.note||'Payment'});save();(after||render)();toast(inr(a)+' recorded for '+s.name);return true},'Save payment');
+}
+function testModal(s){
+  modal('Add test score — '+esc(s.name),`<div class="two"><label class="fld">Subject<select name="subject"><option>Maths</option><option>Science</option><option>English</option><option>SST</option></select></label>
+  <label class="fld">Date<input name="date" type="date" required value="${iso(new Date())}"></label></div>
+  <div class="two"><label class="fld">Marks obtained<input name="marks" type="number" min="0" step="0.5" required></label><label class="fld">Out of<input name="out" type="number" min="1" required value="20"></label></div>`,
+  v=>{if(+v.marks>+v.out){toast('Marks cannot exceed total');return false}s.tests.push({date:v.date,subject:v.subject,marks:+v.marks,out:+v.out});save();rLookup();return true});
+}
+
+/* ---------- fees tab ---------- */
+function rFees(){
+  const rows=db.students.map(s=>({s,f:fees(s)})).filter(r=>state.filter=='all'||(state.filter=='overdue'&&r.f.overdue>0)||(state.filter=='pending'&&r.f.balance>0)||(state.filter=='clear'&&r.f.balance<=0))
+    .sort((a,b)=>b.f.overdue-a.f.overdue||b.f.balance-a.f.balance);
+  $('#app').innerHTML=statsHTML()+`<div class="card"><div class="tabhead"><h2>Fee register</h2>
+  <div class="chips" style="margin:0">${[['all','All'],['overdue','Overdue'],['pending','Pending'],['clear','Fully paid']].map(c=>`<span class="chip ${state.filter==c[0]?'on':''}" data-f="${c[0]}">${c[1]}</span>`).join('')}</div></div>
+  <table><tr><th>Student</th><th>Std</th><th class="r">Total</th><th class="r">Paid</th><th class="r">Balance</th><th>Next due</th><th>Status</th><th></th></tr>
+  ${rows.map(({s,f})=>{const st=status(s);return `<tr class="row" data-id="${s.id}"><td><b>${esc(s.name)}</b></td><td>${s.std}</td><td class="r">${inr(s.total)}</td><td class="r">${inr(f.paid)}</td>
+  <td class="r"><b>${inr(f.balance)}</b></td><td>${f.next?fmonth(f.next.due):'—'}</td><td><span class="pill ${st[1]}">${st[0]}</span></td>
+  <td class="r"><button class="btn sm" data-pay="${s.id}">+ Payment</button></td></tr>`}).join('')||'<tr><td colspan="8" class="empty">Nothing here.</td></tr>'}</table></div>`;
+  document.querySelectorAll('[data-f]').forEach(c=>c.onclick=()=>{state.filter=c.dataset.f;rFees()});
+  document.querySelectorAll('[data-pay]').forEach(b=>b.onclick=e=>{e.stopPropagation();payModal(db.students.find(x=>x.id==b.dataset.pay),rFees)});
+  document.querySelectorAll('tr.row').forEach(r=>r.onclick=()=>{state.sel=r.dataset.id;state.q='';go('lookup')});
+}
+
+/* ---------- question bank ---------- */
+const RAW=`Maths|Algebra|1|e|Expand: (x + 3)(x + 2).
+Maths|Algebra|1|e|Simplify: 3x + 5x − 2x.
+Maths|Algebra|1|e|Write the value of 7² − 5².
+Maths|Algebra|2|e|Factorise: x² − 9.
+Maths|Algebra|2|m|Solve for x: 2x + 7 = 19.
+Maths|Algebra|2|m|Find the value of (a + b)² when a = 3 and b = 4.
+Maths|Algebra|3|m|Solve the simultaneous equations: x + y = 10 and x − y = 4.
+Maths|Algebra|3|h|Factorise x² + 7x + 12 and verify your answer by expanding.
+Maths|Algebra|5|m|The sum of two numbers is 25 and their difference is 5. Find the numbers using any two methods.
+Maths|Algebra|5|h|Solve 2x² − 5x − 3 = 0 and verify the roots.
+Maths|Geometry|1|e|What is the sum of the angles of a triangle?
+Maths|Geometry|1|e|Define a parallelogram.
+Maths|Geometry|2|e|Find the area of a rectangle of length 12 cm and breadth 8 cm.
+Maths|Geometry|2|m|Find the circumference of a circle of radius 7 cm. (Take π = 22/7)
+Maths|Geometry|3|m|The sides of a triangle are 6 cm, 8 cm and 10 cm. Prove that it is a right-angled triangle.
+Maths|Geometry|3|h|Prove that the sum of the three angles of a triangle is 180°.
+Maths|Geometry|5|m|Find the curved surface area and volume of a cylinder of radius 7 cm and height 10 cm.
+Maths|Geometry|5|h|Prove that the angle subtended by an arc at the centre is double the angle at any point on the remaining part of the circle.
+Maths|Commercial Maths|1|e|Convert 25% into a fraction.
+Maths|Commercial Maths|2|e|Find 15% of ₹200.
+Maths|Commercial Maths|2|m|A shirt costing ₹500 is sold at a 10% discount. Find the selling price.
+Maths|Commercial Maths|3|m|Find the simple interest on ₹5,000 at 8% per annum for 3 years.
+Maths|Commercial Maths|3|h|Find the compound interest on ₹10,000 at 10% per annum for 2 years.
+Maths|Commercial Maths|5|h|A shopkeeper marks his goods 20% above the cost price and then allows a discount of 10%. Find his profit percent.
+Maths|Number System|1|e|Write the HCF of 12 and 18.
+Maths|Number System|1|e|Is 91 a prime number? Give a reason.
+Maths|Number System|2|e|Find the LCM of 12 and 18.
+Maths|Number System|2|m|Find the square root of 1296.
+Maths|Number System|3|e|Find the mean of 12, 15, 18, 20 and 25.
+Maths|Number System|3|m|Find the median and mode of: 4, 7, 7, 9, 10, 12, 7, 15.
+Maths|Number System|5|m|Draw a frequency table for the marks 5, 8, 6, 5, 9, 8, 5, 7, 6, 8 and find the mean.
+Science|Motion & Force|1|e|What is the SI unit of force?
+Science|Motion & Force|1|e|Define speed.
+Science|Motion & Force|2|e|Differentiate between distance and displacement.
+Science|Motion & Force|2|m|State Newton's first law of motion.
+Science|Motion & Force|3|m|A car travels 120 km in 2 hours. Find its average speed and state its unit.
+Science|Motion & Force|3|h|Derive the equation v = u + at.
+Science|Motion & Force|5|m|Explain Newton's three laws of motion with one example each.
+Science|Motion & Force|5|h|A body of mass 5 kg is acted on by a force of 20 N. Find its acceleration, and state Newton's second law with one real-life example.
+Science|Matter & Chemistry|1|e|Write the chemical formula of water.
+Science|Matter & Chemistry|1|e|Name the process of change from liquid to gas.
+Science|Matter & Chemistry|2|e|Differentiate between a physical change and a chemical change.
+Science|Matter & Chemistry|2|m|What is an acid? Give two examples.
+Science|Matter & Chemistry|3|m|Write any three physical properties of metals.
+Science|Matter & Chemistry|3|h|Balance the equation Fe + H₂O → Fe₃O₄ + H₂ and name the type of reaction.
+Science|Matter & Chemistry|5|m|What are acids, bases and salts? Write two properties of each.
+Science|Matter & Chemistry|5|h|Explain the reactivity series of metals with suitable examples.
+Science|Life Science|1|e|Name the powerhouse of the cell.
+Science|Life Science|1|e|Which gas do plants absorb during photosynthesis?
+Science|Life Science|2|e|Write any two differences between a plant cell and an animal cell.
+Science|Life Science|2|m|What is photosynthesis? Write its word equation.
+Science|Life Science|3|m|Draw a neat labelled diagram of an animal cell.
+Science|Life Science|3|h|Explain the process of digestion in the human body.
+Science|Life Science|5|m|Explain the structure and functions of the human heart with a diagram.
+Science|Life Science|5|h|Describe the human respiratory system with a labelled diagram.
+English|Grammar|1|e|Write the plural of 'child'.
+English|Grammar|1|e|Write the opposite of 'brave'.
+English|Grammar|1|e|Identify the noun in the sentence: "The dog barked loudly."
+English|Grammar|2|e|Fill in the blank with the correct form of the verb: She ____ (go) to school every day.
+English|Grammar|2|m|Change into passive voice: The teacher praised the student.
+English|Grammar|2|m|Convert into indirect speech: He said, "I am tired."
+English|Grammar|3|e|Underline the adjectives and adverbs in: "The quick fox ran very swiftly."
+English|Grammar|3|m|Combine each pair of sentences using a suitable conjunction (any three).
+English|Writing Skills|3|m|Write a notice for your school notice board about an upcoming science exhibition.
+English|Writing Skills|3|e|Write a short paragraph (about 60 words) on your favourite hobby.
+English|Writing Skills|5|m|Write a formal letter to your principal requesting leave for three days.
+English|Writing Skills|5|m|Write an informal letter to a friend describing your last holiday.
+English|Writing Skills|5|h|Write an essay of about 150 words on 'The Role of Technology in Education'.
+English|Literature|2|e|Name the main character of any lesson you studied this year and describe him or her in two lines.
+English|Literature|3|e|Explain the moral of any story you have read this year.
+English|Literature|3|m|Write the central idea of any poem you studied this year in 4–5 lines.
+English|Literature|5|h|Write a character sketch of the main character of any prose lesson you studied this year.
+SST|History|1|e|Who was the first Prime Minister of independent India?
+SST|History|1|e|In which year did India gain independence?
+SST|History|2|e|What was the Revolt of 1857?
+SST|History|2|m|Write any two causes of the French Revolution.
+SST|History|3|m|Describe any three effects of the Industrial Revolution.
+SST|History|3|h|Explain the role of Mahatma Gandhi in the Non-Cooperation Movement.
+SST|History|5|m|Describe the main events of the Indian freedom struggle from 1919 to 1947.
+SST|History|5|h|Discuss the causes and consequences of the First World War.
+SST|Geography|1|e|Name the longest river in India.
+SST|Geography|1|e|What is the capital of Maharashtra?
+SST|Geography|2|e|Differentiate between weather and climate.
+SST|Geography|2|m|Name any two types of soil found in India.
+SST|Geography|3|m|Describe the main features of the Himalayan mountain range.
+SST|Geography|3|h|Explain the factors that affect the climate of India.
+SST|Geography|5|m|Describe the major types of natural resources with two examples of each.
+SST|Geography|5|h|Describe the monsoon in India and its impact on agriculture.
+SST|Civics|1|e|What is a democracy?
+SST|Civics|2|m|What are Fundamental Rights? Name any two.
+SST|Civics|3|m|Explain the structure of the Indian Parliament.
+SST|Civics|5|h|Describe the working of the Indian judiciary and explain why its independence is important.`;
+const BANK=RAW.split('\n').map((l,i)=>{const p=l.split('|');return{id:i,s:p[0],c:p[1],m:+p[2],d:p[3],t:p.slice(4).join('|')}});
+
+/* ---------- natural-language request reader ---------- */
+const SUBJ=[['Maths',/\b(maths?|mathematics|ganit)\b/],['Science',/\bscience\b/],['English',/\benglish\b/],['SST',/\b(sst|social\s*(science|studies)?|s\.s\.t)\b/]];
+const CHAP=[['Algebra',/\balgebra\b/],['Geometry',/\b(geometry|triangles?|circles?)\b/],['Commercial Maths',/\b(percentage|percent|interest|profit|loss|commercial)\b/],['Number System',/\b(number system|hcf|lcm|statistics|mean|median)\b/],
+ ['Motion & Force',/\b(physics|motion|force|newton)\b/],['Matter & Chemistry',/\b(chemistry|acids?|metals?)\b/],['Life Science',/\b(biology|cells?|photosynthesis|life science)\b/],
+ ['Grammar',/\bgrammar\b/],['Writing Skills',/\b(writing|letters?|essay|notice)\b/],['Literature',/\b(literature|poems?|prose)\b/],
+ ['History',/\bhistory\b/],['Geography',/\bgeography\b/],['Civics',/\b(civics|civic|polity)\b/]];
+const CHSUB={Algebra:'Maths',Geometry:'Maths','Commercial Maths':'Maths','Number System':'Maths','Motion & Force':'Science','Matter & Chemistry':'Science','Life Science':'Science',Grammar:'English','Writing Skills':'English',Literature:'English',History:'SST',Geography:'SST',Civics:'SST'};
+const NUMW={ten:10,fifteen:15,twenty:20,'twenty five':25,'twenty-five':25,thirty:30,forty:40,fifty:50,sixty:60};
+function readRequest(raw){
+  const t=' '+raw.toLowerCase().replace(/[’']/g,"'")+' ';
+  let std=null,m=t.match(/\b(?:std|class|standard|grade)\.?\s*(\d{1,2})\b/)||t.match(/\b(\d{1,2})\s*(?:th|st|nd|rd)\b/);
+  if(m)std=+m[1];
+  let T=null,rest=t.replace(/\b(?:std|class|standard|grade)\.?\s*\d{1,2}\b/g,' ').replace(/\b\d{1,2}\s*(?:th|st|nd|rd)\b/g,' ');
+  m=rest.match(/(\d{1,3})\s*[- ]?\s*(?:marks?|mark|m)\b/);if(m)T=+m[1];
+  if(!T){for(const w of Object.keys(NUMW).sort((a,b)=>b.length-a.length))if(new RegExp('\\b'+w+'\\b').test(rest)){T=NUMW[w];break}}
+  if(!T){m=rest.match(/\b(\d{2,3})\b/);if(m&&+m[1]>=5)T=+m[1]}
+  let level='medium';
+  if(/\b(not|n't|no)\s+(too\s+|very\s+|that\s+)?(tough|hard|difficult|tricky|challenging)/.test(t))level='easy';
+  else if(/\b(not|n't|no)\s+(too\s+|very\s+)?(easy|simple)/.test(t))level='hard';
+  else if(/\b(easy|simple|basic|light|beginner|revision|weak|slow|elementary|asaan|aasan|saral)\b/.test(t))level='easy';
+  else if(/\b(hard|tough|difficult|challenging|advanced|topper|toppers|tricky|killer|mushkil|kathin)\b/.test(t))level='hard';
+  let chapter=null,subject=null,best=1e9;
+  for(const [c,re] of CHAP){const x=t.search(re);if(x>=0&&x<best){best=x;chapter=c}}
+  best=1e9;for(const [s,re] of SUBJ){const x=t.search(re);if(x>=0&&x<best){best=x;subject=s}}
+  if(chapter&&subject&&CHSUB[chapter]!==subject)chapter=null;
+  if(!subject&&chapter)subject=CHSUB[chapter];
+  return {std,T,level,subject,chapter};
+}
+
+/* ---------- paper generation ---------- */
+const WT={easy:{e:4,m:1,h:.15},medium:{e:1,m:3,h:1},hard:{e:.2,m:1.5,h:4}};
+function wshuffle(a,w){return a.map(x=>({x,k:Math.pow(Math.random(),1/w(x))})).sort((p,q)=>q.k-p.k).map(o=>o.x)}
+function bestCombo(pool,T,level){
+  const av={1:0,2:0,3:0,5:0};pool.forEach(q=>av[q.m]++);
+  let sh=T<=10?{1:.4,2:.4,3:.2,5:0}:T<20?{1:.25,2:.35,3:.4,5:0}:T<=30?{1:.2,2:.3,3:.25,5:.25}:{1:.15,2:.25,3:.25,5:.35};
+  if(T>=20){const k=level=='easy'?-.1:level=='hard'?.1:0;sh={1:sh[1]-k/2,2:sh[2]-k/2,3:sh[3],5:sh[5]+k}}
+  const ideal={};for(const v of [1,2,3,5])ideal[v]=T*Math.max(0,sh[v])/v;
+  let best=null,bc=1e9;
+  for(let n5=0;n5<=Math.min(av[5],T/5|0);n5++)for(let n3=0;n3<=Math.min(av[3],(T-5*n5)/3|0);n3++)for(let n2=0;n2<=Math.min(av[2],(T-5*n5-3*n3)/2|0);n2++){
+    const n1=T-5*n5-3*n3-2*n2;if(n1<0||n1>av[1])continue;
+    const n={1:n1,2:n2,3:n3,5:n5};let c=Math.random()*.4;
+    for(const v of [1,2,3,5])c+=Math.pow(n[v]-ideal[v],2)/(ideal[v]+.5);
+    if(c<bc){bc=c;best=n}
+  }
+  return best;
+}
+function genPaper(req){
+  let pool=BANK.filter(q=>q.s==req.subject&&(!req.chapter||q.c==req.chapter)),note='',combo=bestCombo(pool,req.T,req.level);
+  if(!combo&&req.chapter){pool=BANK.filter(q=>q.s==req.subject);combo=bestCombo(pool,req.T,req.level);if(combo)note='The sample bank has too few '+req.chapter+' questions for '+req.T+' marks, so other '+req.subject+' chapters were mixed in.'}
+  if(!combo){const mx=BANK.filter(q=>q.s==req.subject).reduce((a,q)=>a+q.m,0);return{err:`The demo question bank can't build an exact ${req.T}-mark ${req.subject} paper. Try ${Math.min(req.T,mx-10)} marks or fewer.`}}
+  const w=q=>WT[req.level][q.d],items=[];
+  for(const v of [1,2,3,5])items.push(...wshuffle(pool.filter(q=>q.m==v),w).slice(0,combo[v]));
+  return {req,pool:pool.map(q=>q.id),items:items.map(q=>q.id),note};
+}
+function rPaper(){
+  const P=state.paper;
+  $('#app').innerHTML=`<div class="card noprint"><div class="tabhead"><h2>Paper Maker</h2></div>
+  <div style="color:var(--mut);margin-bottom:10px">Ask in plain words — marks, subject, class and how tough you want it. Hinglish works too.</div>
+  <div class="ask"><textarea id="ask" placeholder="e.g. Make a 20 marks easy maths paper for class 9, algebra only">${esc(state.text)}</textarea><button class="btn pri" id="go">Make paper ✨</button></div>
+  <div class="chips">${['20 marks easy maths paper for class 9','30 marks tough science paper std 10','10 marks simple english grammar test','40 marks not too hard SST paper for class 8, history and geography','25 marks algebra paper for weak students, class 9'].map(x=>`<span class="chip" data-ex="${esc(x)}">${esc(x)}</span>`).join('')}</div>
+  <div id="und"></div></div><div class="sheetwrap" id="sheetwrap"></div>`;
+  const ask=$('#ask');
+  $('#go').onclick=()=>{state.text=ask.value;makeFromText(ask.value)};
+  ask.onkeydown=e=>{if(e.key=='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('#go').click()}};
+  document.querySelectorAll('[data-ex]').forEach(c=>c.onclick=()=>{ask.value=state.text=c.dataset.ex;makeFromText(c.dataset.ex)});
+  if(P)showPaper();
+}
+function makeFromText(text){
+  const r=readRequest(text),u=$('#und');
+  if(!text.trim()){u.innerHTML='<div class="und err">Type what you need first — for example “20 marks easy maths paper for class 9”.</div>';return}
+  if(!r.subject){u.innerHTML=`<div class="und err">Which subject? <span style="margin-left:6px">${['Maths','Science','English','SST'].map(s=>`<span class="chip" data-sub="${s}">${s}</span>`).join('')}</span></div>`;
+    u.querySelectorAll('[data-sub]').forEach(c=>c.onclick=()=>{$('#ask').value=state.text=text+' '+c.dataset.sub;makeFromText(state.text)});return}
+  if(!r.T)r.T=20,r.defT=true;
+  if(r.T<5||r.T>80){u.innerHTML='<div class="und err">Marks should be between 5 and 80 for this demo.</div>';return}
+  const p=genPaper(r);
+  if(p.err){u.innerHTML=`<div class="und err">${p.err}</div>`;return}
+  state.paper=p;showPaper();
+}
+function paperQs(P){return P.items.map(id=>BANK[id])}
+function showPaper(){
+  const P=state.paper,r=P.req,qs=paperQs(P),T=r.T,lvl={easy:'Easy',medium:'Medium',hard:'Hard'}[r.level];
+  const mix={e:0,m:0,h:0};qs.forEach(q=>mix[q.d]+=q.m);
+  const pct=k=>Math.round(mix[k]/T*100);
+  $('#und').innerHTML=`<div class="und">Understood as: <span class="pill">${r.subject}${r.chapter?' – '+r.chapter:''}</span><span class="pill">${T} marks${r.defT?' (default)':''}</span><span class="pill">${lvl} level</span><span class="pill">${r.std?'Std '+r.std:'Std 8–10'}</span>${P.note?'<div style="margin-top:6px;color:var(--warn)">'+esc(P.note)+'</div>':''}</div>`;
+  const time=Math.max(15,Math.round(T*2/5)*5),H={1:['Section A','Very short answer','1 mark each'],2:['Section B','Short answer','2 marks each'],3:['Section C','Short answer II','3 marks each'],5:['Section D','Long answer','5 marks each']};
+  let n=0,body='';
+  for(const v of [1,2,3,5]){const g=qs.filter(q=>q.m==v);if(!g.length)continue;
+    body+=`<div class="sec"><h5><span>${H[v][0]} – ${H[v][1]}</span><span>[${g.length} × ${v} = ${g.length*v}]</span></h5><em>Answer all questions. ${H[v][2]}.</em>
+    ${g.map(q=>`<div class="q"><b>Q${++n}.</b><span class="t">${esc(q.t)}</span><span class="qm">[${q.m}]</span><button class="swap" data-swap="${q.id}" title="Swap this question">↻</button></div>`).join('')}</div>`}
+  $('#sheetwrap').innerHTML=`<div class="pbar noprint"><input id="inst" value="${esc(db.inst)}" title="Class name printed on the paper">
+  <button class="btn pri" id="regen">↻ Regenerate</button><button class="btn" id="print">🖨 Print / Save PDF</button><button class="btn" id="copy">Copy text</button></div>
+  <div class="sheet"><div class="sh-head"><div class="inst" id="instT">${esc(db.inst)}</div>
+  <div class="ttl">Unit Test · ${r.subject}${r.chapter?' – '+r.chapter:''}</div>
+  <div class="meta"><span>${r.std?'Std: '+r.std:'Std: ________'}</span><span>Time: ${time>=60?(Math.floor(time/60)+' hr'+(time%60?' '+time%60+' min':'')):time+' min'}</span><span>Max Marks: ${T}</span></div>
+  <div class="meta" style="font-weight:400"><span>Name: ______________________</span><span>Date: ____________</span></div></div>${body}
+  <div class="mix noprint">Difficulty mix (by marks): ${pct('e')}% easy · ${pct('m')}% medium · ${pct('h')}% hard</div></div>`;
+  $('#inst').oninput=e=>{db.inst=e.target.value;save();$('#instT').textContent=db.inst};
+  $('#regen').onclick=()=>{const p=genPaper(r);if(p.err)return toast(p.err);state.paper=p;showPaper()};
+  $('#print').onclick=()=>window.print();
+  $('#copy').onclick=()=>{let k=0,t=db.inst+'\nUnit Test · '+r.subject+(r.chapter?' – '+r.chapter:'')+'\nMax Marks: '+T+'   Time: '+time+' min\n';
+    for(const v of [1,2,3,5]){const g=qs.filter(q=>q.m==v);if(!g.length)continue;t+='\n'+H[v][0]+' – '+H[v][1]+' ('+H[v][2]+')\n';g.forEach(q=>t+='Q'+(++k)+'. '+q.t+' ['+q.m+']\n')}
+    navigator.clipboard.writeText(t).then(()=>toast('Paper copied'),()=>toast('Copy not allowed in this browser'))};
+  document.querySelectorAll('[data-swap]').forEach(b=>b.onclick=()=>{
+    const q=BANK[+b.dataset.swap],used=new Set(P.items);
+    const cand=P.pool.map(i=>BANK[i]).filter(x=>x.m==q.m&&!used.has(x.id));
+    if(!cand.length)return toast('No other '+q.m+'-mark question available');
+    const pick=wshuffle(cand,x=>WT[r.level][x.d])[0];P.items[P.items.indexOf(q.id)]=pick.id;showPaper()});
+}
+
+load();render();
+</script>
+</body>
+</html>
