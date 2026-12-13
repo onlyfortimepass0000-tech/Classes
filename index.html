@@ -570,12 +570,8 @@ function showResult(r,justNow){
    <div class="bigscore"><div class="ring" style="--p:${pct}"><b>${r.obtained}<small>/${r.totalMarks}</small></b></div>
    <div><div class="sc1">MCQ score: <b>${r.mcqScore}/${r.mcqTotal}</b></div>${r.writtenCount?`<div class="sc1">Written (${r.writtenCount} question${r.writtenCount>1?'s':''}): ${r.graded?'<b>'+r.writtenScore+'</b> marks':'<span class="pill warn">being marked by your sir</span>'}</div>`:''}
    <div class="sc1">Percentage${r.writtenCount&&!r.graded?' so far':''}: <b>${pct}%</b></div></div></div>
-   ${!r.windowClosed?`<div class="und">Correct answers will be shown after everyone's exam time ends at <b>${ftime(r.windowEnds)}</b>. <a id="rfr" style="cursor:pointer;text-decoration:underline">Refresh</a></div>`:''}
-   <button class="btn pri" id="back">← Back to my tests</button></div>
-   <h4 style="max-width:760px;margin:18px auto 8px">Question by question</h4><div class="plist" style="max-width:760px;margin:auto">${r.review.map(reviewQ).join('')}</div>`;
+   <button class="btn pri" id="back">← Back to my tests</button></div>`;
   $('#back').onclick=()=>{home=null;render()};
-  const f=$('#rfr');if(f)f.onclick=async()=>{try{const t=await api('student/result?testId='+(r.testId||exam&&exam.p.testId||0));showResult(t)}catch(e){toast('Please reopen the result from your dashboard.')}};
-  if(!r.windowClosed&&!r._t){const left=r.windowEnds-Date.now();if(left>0&&left<6*3600e3)setTimeout(()=>{if(state&&auth.role==='student'&&$('#rfr'))f&&f.click()},left+1500)}
 }
 function reviewQ(q){
   let body='';
