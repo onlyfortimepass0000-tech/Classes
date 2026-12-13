@@ -14,3 +14,7 @@ Vercel → Storage → Neon (gives `DATABASE_URL`). Optional env: `OWNER_PIN` (d
 
 ## Local
 `DATABASE_URL=postgres://… node dev-server.js`
+
+## Pages
+- Students: `/`  (name + phone)
+- Owner: `/#/owner`  (PIN) — not linked from the student page
