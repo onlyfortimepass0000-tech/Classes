@@ -144,6 +144,7 @@ td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .sc1{font-size:16px;margin:5px 0}
 @media(max-width:860px){.landgrid{grid-template-columns:1fr;gap:34px}.xwrap{grid-template-columns:1fr}.xpal{order:-1}.startrow{flex-direction:column}.startrow .btn.big{width:100%}.hwrap{gap:14px;padding:12px 16px}main{padding:22px 16px 60px}.two{grid-template-columns:1fr}.xbar{margin-top:-22px}.xq{padding:18px}.landcard{box-shadow:4px 4px 0 var(--ink)}.livecard{box-shadow:4px 4px 0 var(--acc)}table{font-size:13.5px}}
 @media print{header,footer,.noprint{display:none!important}body{background:#fff}}
+.bkrow{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 0;border-top:1px solid var(--line)}.bkrow:first-child{border-top:0}.bkn{flex:1;min-width:200px}.bka{display:flex;gap:8px}
 </style>
 </head>
 <body>
@@ -256,9 +257,8 @@ async function rBooks(){
 async function loadBanks(){
   try{
     const r=await api('owner/banks');bankCache.list=r.banks;
-    $('#bankList').innerHTML=r.banks.length?`<table><tr><th>Book</th><th class="r">MCQ</th><th class="r">Written</th><th class="r">With pictures</th><th class="r">Tests</th><th></th></tr>${r.banks.map(b=>`<tr><td><b>${esc(b.name)}</b><div class="mut" style="font-size:12px">${new Date(b.createdAt).toLocaleDateString('en-IN')}</div></td><td class="r">${b.mcq}</td><td class="r">${b.written}</td><td class="r">${b.withImages}</td><td class="r">${b.tests}</td>
-      <td class="r"><button class="btn sm" data-view="${b.id}">View all</button> <button class="btn sm danger" data-delb="${b.id}">Delete</button></td></tr>`).join('')}</table>`:'<div class="empty"><b>No books yet</b>Upload your first question book above.</div>';
-    document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>viewBank(+b.dataset.view));
+    $('#bankList').innerHTML=r.banks.length?r.banks.map(b=>`<div class="bkrow"><div class="bkn"><b>${esc(b.name)}</b><div class="mut" style="font-size:13px;margin-top:4px">${b.mcq} MCQ · ${b.written} written${b.withImages?' · '+b.withImages+' with pictures':''} · ${b.tests} paper${b.tests==1?'':'s'}</div></div><div class="bka"><button class="btn pri sm" data-mk="${b.id}">Make paper</button> <button class="btn sm danger" data-delb="${b.id}">Delete</button></div></div>`).join(''):'<div class="empty"><b>No books yet</b>Upload your first question book above.</div>';
+    document.querySelectorAll('[data-mk]').forEach(b=>b.onclick=()=>{testForm(+b.dataset.mk,'#bankView');const v=$('#bankView');if(v)v.scrollIntoView({behavior:'smooth'})});
     document.querySelectorAll('[data-delb]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this book and all its questions?'))return;try{await api('owner/banks/'+b.dataset.delb,{method:'DELETE'});$('#bankView').innerHTML='';loadBanks();toast('Book deleted')}catch(e){toast(e.message)}});
   }catch(e){if(!e.silent)$('#bankList').innerHTML='<div class="und err">'+esc(e.message)+'</div>'}
 }
@@ -297,7 +297,7 @@ function reportHTML(r){
   const li=[`<b>${r.total}</b> questions found: <b>${r.mcq}</b> multiple-choice, <b>${r.written}</b> written`,
     `Answers matched: <b>${r.mcqWithAnswer}/${r.mcq}</b> MCQ answers, <b>${r.writtenWithAnswer}/${r.written}</b> written model answers`,
     r.withImages?`<b>${r.withImages}</b> questions have pictures — captured`:null].filter(Boolean);
-  if(r.ok)return `<div class="und ok"><b>I can see all the questions and all the answers.</b><ul>${li.map(x=>'<li>'+x+'</li>').join('')}</ul><div class="mut">Skim the list below to be sure, then save the book.</div></div>`;
+  if(r.ok)return `<div class="und ok"><b>I can see all the questions and all the answers.</b><ul>${li.map(x=>'<li>'+x+'</li>').join('')}</ul><div class="mut">Save the book, then use “Make paper” to pick questions.</div></div>`;
   return `<div class="und err"><b>Some things could not be read — please check before using this book.</b><ul>${li.map(x=>'<li>'+x+'</li>').join('')}</ul><b>Problems:</b><ul>${r.issues.slice(0,25).map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>${r.issues.length>25?'…and '+(r.issues.length-25)+' more.':''}<div>You can fix a wrong MCQ answer in the list below. For anything else, tell Claude about this book's format and I'll adjust the reader.</div></div>`;
 }
 function qPreview(q,idx,editable){
@@ -311,29 +311,19 @@ function previewList(el,qs,editable,onFix){
   el.innerHTML=qs.map((q,i)=>qPreview(q,i,editable)).join('');
   el.querySelectorAll('[data-fix]').forEach(s=>s.onchange=()=>onFix(+s.dataset.fix,s.value));
 }
+const flagged=d=>{const set=new Set();(d.report.issues||[]).forEach(t=>{const m=/^Q(\d+):.*(answer|confirm)/.exec(t);if(m)set.add(+m[1])});return d.questions.map((q,i)=>set.has(q.num)&&q.kind==='mcq'?i:-1).filter(i=>i>=0)};
 function showDraft(){
   const d=draft;if(!d)return;
   $('#upl').innerHTML=`<div class="card" style="margin-top:16px"><h4 style="margin-top:0">Check before saving</h4>${reportHTML(d.report)}
    ${d.report.total?`<div class="saverow"><label class="fld" style="flex:1;margin:0">Book name<input id="bkName" value="${esc(d.name)}"></label><button class="btn pri" id="bkSave">Save book</button><button class="btn" id="bkCancel">Discard</button></div>
-   <h4>All questions found (${d.questions.length})</h4><div id="draftList" class="plist"></div>`:'<button class="btn" id="bkCancel">Close</button>'}</div>`;
-  if(d.report.total)previewList($('#draftList'),d.questions,true,(i,v)=>{d.questions[i].answer=v;qrefresh(i)});
+   ${flagged(d).length?`<h4>Please confirm these answers</h4><div id="draftList" class="plist"></div>`:''}`:'<button class="btn" id="bkCancel">Close</button>'}</div>`;
+  if(d.report.total&&$('#draftList'))previewList($('#draftList'),flagged(d).map(i=>d.questions[i]),true,(k,v)=>{const i=flagged(d)[k];d.questions[i].answer=v});
   $('#bkCancel').onclick=()=>{draft=null;$('#upl').innerHTML=''};
   const sv=$('#bkSave');if(sv)sv.onclick=async()=>{
     sv.disabled=true;sv.textContent='Saving…';
     try{const rep=d.report;await api('owner/banks',{method:'POST',body:{name:$('#bkName').value,questions:d.questions,report:{total:rep.total,mcq:rep.mcq,written:rep.written}}});draft=null;$('#upl').innerHTML='';toast('Book saved ');loadBanks()}
     catch(e){sv.disabled=false;sv.textContent='Save book';toast(e.message.length<160?e.message:'Could not save (file may be too big)')}};
 }
-function qrefresh(i){const el=$('#draftList');if(el&&draft){const n=el.children[i];if(n){const t=document.createElement('div');t.innerHTML=qPreview(draft.questions[i],i,true);n.replaceWith(t.firstChild);const s=el.children[i].querySelector('[data-fix]');if(s)s.onchange=()=>{draft.questions[i].answer=s.value;qrefresh(i)}}}}
-async function viewBank(id){
-  const v=$('#bankView');v.innerHTML='<div class="card" style="margin-top:16px">Loading…</div>';
-  try{
-    const r=await api('owner/banks/'+id);bankCache[id]=r;
-    v.innerHTML=`<div class="card" style="margin-top:16px"><div class="tabhead"><h2>${esc(r.bank.name)}</h2><span class="mut">${r.questions.length} questions</span><button class="btn sm" id="closeV" style="margin-left:auto">Close</button></div><div id="bvList" class="plist"></div></div>`;
-    previewList($('#bvList'),r.questions,true,async(i,val)=>{try{await api('owner/questions/'+r.questions[i].id,{method:'PATCH',body:{answer:val}});r.questions[i].answer=val;toast('Answer updated')}catch(e){toast(e.message)}});
-    $('#closeV').onclick=()=>{v.innerHTML=''};v.scrollIntoView({behavior:'smooth'});
-  }catch(e){v.innerHTML='<div class="und err">'+esc(e.message)+'</div>'}
-}
-
 /* ---------- Tests (owner) ---------- */
 function statusPill(s){return s==='live'?'<span class="pill ok">● Live now</span>':s==='draft'?'<span class="pill warn">Ready · code not released</span>':'<span class="pill mut">Finished</span>'}
 async function rTests(){
@@ -342,7 +332,7 @@ async function rTests(){
   $('#app').innerHTML=`<div class="card"><div class="tabhead"><h2>Papers</h2><button class="btn pri" id="newT" style="margin-left:auto">+ Make a paper</button></div>
    <div class="mut">Choose question numbers from an uploaded book to make a paper with its answer key. Press <b>Release code</b> when you want students to start — the code shows on every student's page at once.</div></div>
    <div id="tform"></div><div id="tlist" style="margin-top:16px">Loading…</div>`;
-  $('#newT').onclick=testForm;
+  $('#newT').onclick=()=>testForm();
   const draw=async()=>{
    try{
     const r=await api('owner/tests');if(!$('#tlist'))return;
@@ -378,16 +368,16 @@ async function printPaper(id,withKey){
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(t.title)}${withKey?' – Answer key':''}</title><style>body{font:14px/1.5 Georgia,serif;margin:28px;color:#111}h1{margin:0;text-align:center;font-size:24px}.tag{text-align:center;font-style:italic;color:#444;margin-bottom:10px}.bar{display:flex;justify-content:space-between;border-top:2px solid #111;border-bottom:2px solid #111;padding:6px 0;margin:10px 0 16px;font-weight:bold}.q,.k{margin-bottom:14px;page-break-inside:avoid;white-space:pre-wrap}.o{margin-left:22px}.m{float:right;font-weight:normal}img{max-width:70%;display:block;margin:6px 0}.ans{height:90px;border-bottom:1px dotted #999}pre{white-space:pre-wrap;font:13px/1.4 Georgia,serif;margin:2px 0 0}</style></head><body><h1>I-Tech Educate</h1><div class="tag">Pioneering in Excellence</div><div class="bar"><span>${esc(t.title)}${withKey?' — ANSWER KEY':''}</span><span>Time: ${t.durationMin} min · Marks: ${marks}</span></div>${body}<script>setTimeout(function(){window.print()},400)<\/script></body></html>`);
   w.document.close();
 }
-async function testForm(){
-  const f=$('#tform');
+async function testForm(fixedBank,boxSel){
+  const f=$(boxSel||'#tform');
   f.innerHTML='<div class="card" style="margin-top:16px">Loading books…</div>';
   let banks;try{banks=(await api('owner/banks')).banks}catch(e){f.innerHTML='<div class="und err">'+esc(e.message)+'</div>';return}
   if(!banks.length){f.innerHTML='<div class="und err" style="margin-top:16px">Upload a book first (Books tab), then come back to make a paper.</div>';return}
   f.innerHTML=`<div class="card" style="margin-top:16px"><h3 style="margin-top:0">Make a paper</h3>
    <div class="two"><label class="fld">Paper title<input id="tt" placeholder="e.g. Unit Test 1 – Methods"></label>
-   <label class="fld">Book<select id="tb">${banks.map(b=>`<option value="${b.id}">${esc(b.name)} (${b.mcq} MCQ, ${b.written} written)</option>`).join('')}</select></label></div>
+   <label class="fld">Book<select id="tb" ${fixedBank?'disabled':''}>${banks.map(b=>`<option value="${b.id}" ${b.id===fixedBank?'selected':''}>${esc(b.name)} (${b.mcq} MCQ, ${b.written} written)</option>`).join('')}</select></label></div>
    <label class="fld">Description (shown to students)<input id="td" placeholder="optional"></label>
-   <div class="two"><label class="fld">Question numbers <span class="mut" style="text-transform:none">— like 1-30 or 1-10, 15, 40-46</span><input id="tq" placeholder="1-30" value="1-30"></label>
+   <div class="two"><label class="fld">Which questions? <span class="mut" style="text-transform:none">— type numbers or a range, like 1-30 or 1-10, 15, 40-46</span><input id="tq" placeholder="1-30" value="1-30"></label>
    <label class="fld">Duration (minutes)<input id="tdur" type="number" min="1" max="300" value="30"></label></div>
    <div id="tsum" class="und" style="margin:6px 0 0"></div>
    <div class="mact"><button class="btn ghost" id="tx">Cancel</button><button class="btn pri" id="tgo">Create paper</button></div></div>`;
@@ -405,7 +395,7 @@ async function testForm(){
   $('#tx').onclick=()=>{f.innerHTML=''};
   $('#tgo').onclick=async()=>{
     const {nums}=BookParser.parseRange($('#tq').value);
-    try{await api('owner/tests',{method:'POST',body:{title:$('#tt').value,description:$('#td').value,bankId:+$('#tb').value,qnums:nums,durationMin:+$('#tdur').value}});toast('Paper created');rTests()}catch(e){toast(e.message)}
+    try{await api('owner/tests',{method:'POST',body:{title:$('#tt').value.trim()||('Paper · Q '+$('#tq').value.trim()),description:$('#td').value,bankId:+$('#tb').value,qnums:nums,durationMin:+$('#tdur').value}});toast('Paper created');go('tests')}catch(e){toast(e.message)}
   };
 }
 async function rRoster(){
