@@ -3,193 +3,152 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E🎓%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 fill=%27%23111110%27/%3E%3Ctext x=%2732%27 y=%2746%27 font-family=%27Georgia%27 font-size=%2742%27 font-weight=%27bold%27 text-anchor=%27middle%27 fill=%27%23f4f1ea%27%3Ei%3C/text%3E%3C/svg%3E">
 <title>I-Tech Educate – Pioneering in Excellence</title>
-<style>
-:root{--bg:#f3f5fb;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e4e8f2;--pri:#4f46e5;--pri2:#7c3aed;--ok:#059669;--okbg:#d1fae5;--warn:#b45309;--warnbg:#fef3c7;--bad:#dc2626;--badbg:#fee2e2;--r:16px}
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>:root{--bg:#f4f1ea;--paper:#fbfaf6;--ink:#111110;--mut:#6c675d;--line:#d8d3c6;--acc:#d6401c;--ok:#1d6a3a;--okbg:#e3efe5;--warn:#8a5a00;--warnbg:#f5ecd2;--bad:#b3261e;--badbg:#f6e1de;
+ --serif:"Fraunces",Georgia,"Times New Roman",serif;--sans:"Inter Tight","Inter",-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"Segoe UI",Inter,Roboto,sans-serif}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);font-feature-settings:"tnum"}
 button,input,select,textarea{font:inherit;color:inherit}
-header{background:linear-gradient(120deg,#0f172a,#1e1b4b 60%,#3730a3);color:#fff;position:sticky;top:0;z-index:20}
-.hwrap{max-width:1180px;margin:auto;padding:12px 20px;display:flex;align-items:center;gap:24px;flex-wrap:wrap}
-.logo{font-weight:800;font-size:20px;letter-spacing:-.3px;display:flex;align-items:center;gap:10px}
-.logo i{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#818cf8,#c084fc);display:grid;place-items:center;font-style:normal;font-size:17px}
-nav{display:flex;gap:6px;flex-wrap:wrap}
-nav button{background:transparent;border:0;color:#c7d2fe;padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:600}
-nav button:hover{background:rgba(255,255,255,.1)}
-nav button.on{background:#fff;color:#312e81}
-.demo{margin-left:auto;font-size:12px;background:rgba(255,255,255,.14);padding:4px 10px;border-radius:99px}
-main{max-width:1180px;margin:auto;padding:22px 20px 60px}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px}
-.stat{background:var(--card);border-radius:var(--r);padding:16px 18px;box-shadow:0 1px 3px rgba(15,23,42,.06)}
-.stat small{color:var(--mut);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px}
-.stat b{display:block;font-size:26px;letter-spacing:-.5px;margin-top:2px}
-.stat.bad b{color:var(--bad)}.stat.ok b{color:var(--ok)}
-.card{background:var(--card);border-radius:var(--r);box-shadow:0 1px 3px rgba(15,23,42,.06);padding:20px}
-.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 14px;cursor:pointer;font-weight:600}
-.btn:hover{background:#f8fafc}
-.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}.btn.pri:hover{background:#4338ca}
-.btn.ghost{border-color:transparent;color:var(--mut)}
-.btn.sm{padding:4px 10px;font-size:13px}
-.btn.danger{color:var(--bad)}
-.search{position:relative;margin-bottom:18px}
-.search input{width:100%;padding:16px 18px 16px 50px;font-size:18px;border:2px solid var(--line);border-radius:14px;background:#fff;outline:none;box-shadow:0 4px 14px rgba(79,70,229,.07)}
-.search input:focus{border-color:var(--pri)}
-.search span{position:absolute;left:18px;top:50%;transform:translateY(-50%);font-size:20px;opacity:.6}
-.split{display:grid;grid-template-columns:300px 1fr;gap:18px;align-items:start}
-.list{display:flex;flex-direction:column;gap:6px;max-height:620px;overflow:auto}
-.item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;cursor:pointer;border:1px solid transparent;background:#fff}
-.item:hover{background:#f8faff}.item.on{border-color:var(--pri);background:#eef2ff}
-.av{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#a5b4fc,#d8b4fe);color:#312e81;display:grid;place-items:center;font-weight:800;flex:none}
-.item .nm{font-weight:700;line-height:1.2}.item .sb{font-size:12px;color:var(--mut)}
-mark{background:#fde68a;border-radius:3px;padding:0 1px}
-.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap}
-.pill.ok{background:var(--okbg);color:#065f46}.pill.warn{background:var(--warnbg);color:var(--warn)}.pill.bad{background:var(--badbg);color:#b91c1c}.pill.mut{background:#eef0f6;color:var(--mut)}
-.rec h2{margin:0;font-size:24px;letter-spacing:-.4px}
-.rhead{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
-.rhead .av{width:56px;height:56px;font-size:20px;border-radius:16px}
-.rhead .acts{margin-left:auto;display:flex;gap:6px}
-.grid2{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
-.kv{background:#f7f8fc;border-radius:12px;padding:10px 12px}
-.kv small{display:block;color:var(--mut);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
-.kv b{font-size:14px;word-break:break-word}
-h4{margin:18px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut);display:flex;align-items:center;gap:10px}
-h4 .btn{margin-left:auto;text-transform:none;letter-spacing:0}
-.bar{height:10px;background:#e8ebf4;border-radius:99px;overflow:hidden;margin:6px 0 4px}
-.bar i{display:block;height:100%;background:linear-gradient(90deg,#34d399,#059669);border-radius:99px}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th{text-align:left;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.4px;padding:8px 10px;border-bottom:1px solid var(--line)}
-td{padding:9px 10px;border-bottom:1px solid #f0f2f8}
-tr.row:hover td{background:#f8faff;cursor:pointer}
-.r{text-align:right}
-textarea.notes{width:100%;min-height:64px;border:1px solid var(--line);border-radius:12px;padding:10px;resize:vertical}
-.empty{padding:50px 20px;text-align:center;color:var(--mut)}
-.empty b{display:block;font-size:18px;color:var(--ink);margin-bottom:4px}
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
-.chip{border:1px solid var(--line);background:#fff;padding:5px 12px;border-radius:99px;cursor:pointer;font-size:13px;font-weight:600}
-.chip:hover{border-color:var(--pri);color:var(--pri)}.chip.on{background:var(--pri);border-color:var(--pri);color:#fff}
-.tabhead{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
-.tabhead h2{margin:0;font-size:22px}
-.modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.5);display:grid;place-items:center;z-index:50;padding:16px}
-.modal{background:#fff;border-radius:18px;padding:22px;width:100%;max-width:460px;max-height:92vh;overflow:auto}
-.modal h3{margin:0 0 12px}
-.fld{display:block;margin-bottom:10px;font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.4px}
-.fld input,.fld select{display:block;width:100%;margin-top:4px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;font-size:15px;text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink)}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.mact{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
-.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 18px;border-radius:12px;z-index:99;font-weight:600}
-.ask{display:flex;gap:10px}
-.ask textarea{flex:1;border:2px solid var(--line);border-radius:14px;padding:14px;font-size:16px;min-height:70px;resize:vertical;outline:none}
-.ask textarea:focus{border-color:var(--pri)}
-.ask .btn{align-self:stretch;padding:0 22px;font-size:16px}
-.und{background:#eef2ff;border-radius:12px;padding:10px 14px;margin:12px 0;font-size:14px}
-.und .pill{background:#fff;color:#3730a3;margin:2px 3px 2px 0;border:1px solid #c7d2fe}
-.und.err{background:var(--warnbg)}
-.sheetwrap{margin-top:16px}
-.sheet{background:#fff;border:1px solid var(--line);border-radius:6px;padding:34px 40px;max-width:820px;margin:0 auto;font-family:Georgia,"Times New Roman",serif;box-shadow:0 8px 28px rgba(15,23,42,.09)}
-.sh-head{text-align:center;border-bottom:2px solid #111;padding-bottom:10px;margin-bottom:12px}
-.inst{font-size:22px;font-weight:700;letter-spacing:.5px}
-.ttl{font-size:16px;margin-top:2px}
-.meta{display:flex;justify-content:space-between;font-weight:700;margin-top:10px;font-size:14px}
-.sec{margin-top:16px}
-.sec h5{margin:0 0 2px;font-size:15px;display:flex;justify-content:space-between;border-bottom:1px solid #999;padding-bottom:3px}
-.sec em{font-size:13px;color:#444;display:block;margin-bottom:6px}
-.q{display:flex;gap:8px;margin:7px 0;font-size:15px;align-items:flex-start}
-.q .t{flex:1}.q .qm{font-weight:700;white-space:nowrap}
-.q .swap{border:0;background:#eef2ff;color:var(--pri);border-radius:6px;cursor:pointer;font-weight:700;padding:0 6px;font-family:sans-serif}
-.pbar{display:flex;gap:8px;max-width:820px;margin:0 auto 10px;align-items:center;flex-wrap:wrap}
-.pbar input{border:1px solid var(--line);border-radius:10px;padding:7px 10px;width:220px}
-.mix{font:12px sans-serif;color:var(--mut);text-align:center;margin-top:12px}
-footer{text-align:center;color:var(--mut);font-size:12px;margin-top:30px}
-footer a{color:var(--mut);cursor:pointer;text-decoration:underline}
-@media(max-width:860px){.stats{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr}.grid2{grid-template-columns:1fr 1fr}.list{max-height:240px}.sheet{padding:20px}.demo{display:none}}
-@media print{
-  .noprint,header,footer,.pbar,.swap{display:none!important}
-  body{background:#fff}main{padding:0;max-width:none}
-  .sheet{border:0;box-shadow:none;max-width:none;padding:0}
-}
-
-/* ---- v3 ---- */
-.logo span{display:flex;flex-direction:column;line-height:1.15}.logo small{font-size:10px;font-weight:600;opacity:.75;letter-spacing:.4px;text-transform:uppercase}
-.landhead{text-align:center;margin-bottom:18px}.landhead h1{margin:0;font-size:26px}.landhead p{margin:2px 0 0;color:var(--mut);font-weight:600;font-size:13px;letter-spacing:.4px;text-transform:uppercase}
-.landcard input+input{margin-top:0}
-.waitcard{text-align:center;padding:34px 20px}.waitcard .big{font-size:42px}.waitcard b{display:block;font-size:18px;margin:8px 0 4px}
-.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{background:#eef2ff;color:#3730a3;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700}
+h1,h2,h3,h4{font-family:var(--serif);font-weight:600;letter-spacing:-.01em;margin:0 0 .4em;line-height:1.15}
+h4{font-family:var(--sans);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);font-weight:700;margin:26px 0 10px}
+a{color:inherit}
+header{background:var(--bg);border-bottom:2px solid var(--ink);position:sticky;top:0;z-index:20}
+.hwrap{max-width:1120px;margin:auto;padding:14px 24px;display:flex;align-items:flex-end;gap:36px;flex-wrap:wrap}
+.logo{display:flex;flex-direction:column;line-height:1.05}
+.logo b{font-family:var(--serif);font-size:24px;font-weight:700;letter-spacing:-.02em}
+.logo small{font-family:var(--serif);font-style:italic;font-size:12.5px;color:var(--mut);margin-top:3px}
+nav{display:flex;gap:26px;flex-wrap:wrap}
+nav button{background:none;border:0;border-bottom:2px solid transparent;padding:6px 0 4px;cursor:pointer;font-weight:600;font-size:14px;letter-spacing:.02em;color:var(--mut)}
+nav button:hover{color:var(--ink)}
+nav button.on{color:var(--ink);border-bottom-color:var(--acc)}
+.demo{margin-left:auto;font-size:13px;color:var(--mut)}
+.demo a{color:var(--ink);cursor:pointer;text-decoration:underline;text-underline-offset:3px;margin-left:4px}
+main{max-width:1120px;margin:auto;padding:30px 24px 80px}
+footer{text-align:center;color:var(--mut);font-size:12px;letter-spacing:.06em;padding:0 0 40px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:3px;padding:24px;margin:0}
+.card+.card,.card+div+.card{margin-top:16px}
 .mut{color:var(--mut)}
-header .demo a,#who a{color:#fff;text-decoration:underline;cursor:pointer;margin-left:2px}
-.land{min-height:70vh;display:grid;place-items:center}
-.landcard{width:100%;max-width:400px;padding:26px}
-.landcard h2{margin:0 0 4px}
-.landcard input{width:100%;padding:14px 16px;font-size:18px;border:2px solid var(--line);border-radius:12px;margin:12px 0;outline:none}
-.landcard input:focus{border-color:var(--pri)}
-.seg{display:flex;background:#eef0f6;border-radius:12px;padding:4px;margin-bottom:18px}
-.seg button{flex:1;border:0;background:transparent;padding:9px;border-radius:9px;font-weight:700;cursor:pointer;color:var(--mut)}
-.seg button.on{background:#fff;color:var(--pri);box-shadow:0 1px 3px rgba(15,23,42,.12)}
-.lerr{color:var(--bad);font-weight:600;min-height:22px;margin-top:10px;font-size:14px}
-.btn.big{width:100%;padding:13px;font-size:16px}
-.und.ok{background:var(--okbg)}.und ul{margin:6px 0 6px 18px;padding:0}
-.saverow{display:flex;gap:10px;align-items:flex-end;margin:14px 0;flex-wrap:wrap}
-.saverow .fld input{margin-top:4px}
-.plist{display:flex;flex-direction:column;gap:10px;max-height:640px;overflow:auto;padding-right:4px}
-.qp{border:1px solid var(--line);border-radius:14px;padding:14px;background:#fff}
-.qh{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
-.qt{white-space:pre-wrap;word-break:break-word;margin-bottom:8px}
-.qt.big{font-size:18px;line-height:1.55}
-.po{padding:6px 10px;border-radius:8px;margin:4px 0;background:#f7f8fc;white-space:pre-wrap;word-break:break-word}
-.po.right{background:var(--okbg)}.po.wrong{background:var(--badbg)}.po.mine{outline:2px solid #a5b4fc}
-.qimg{display:block;max-width:100%;max-height:320px;border:1px solid var(--line);border-radius:10px;margin:8px 0}
-.ma pre,.ga pre,details pre{white-space:pre-wrap;word-break:break-word;background:#f7f8fc;border-radius:10px;padding:10px;margin:4px 0;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace}
-.fixans{display:block;margin-top:8px;font-size:12px;font-weight:700;color:var(--mut)}
-.fixans select{margin-left:6px;padding:4px 8px;border-radius:8px;border:1px solid var(--line)}
-.tcard{margin-top:12px}
-.trow{display:flex;gap:16px;flex-wrap:wrap}
+.r{text-align:right}
+.btn{background:var(--paper);border:1.5px solid var(--ink);border-radius:2px;padding:10px 18px;font-weight:600;font-size:14px;cursor:pointer;transition:background .12s,color .12s;white-space:nowrap}
+.btn:hover{background:var(--ink);color:#fff}
+.btn.pri{background:var(--ink);color:#fff}.btn.pri:hover{background:var(--acc);border-color:var(--acc)}
+.btn.ghost{border-color:transparent;background:none;color:var(--mut)}.btn.ghost:hover{color:var(--ink);background:none}
+.btn.danger{border-color:var(--bad);color:var(--bad)}.btn.danger:hover{background:var(--bad);color:#fff}
+.btn.sm{padding:6px 12px;font-size:13px}
+.btn.big{width:100%;padding:15px 20px;font-size:16px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.pill{display:inline-block;border:1px solid currentColor;border-radius:2px;padding:1px 7px;font-family:var(--sans);font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;vertical-align:middle}
+.pill.ok{color:var(--ok)}.pill.warn{color:var(--warn)}.pill.bad{color:var(--bad)}.pill.mut{color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th{text-align:left;color:var(--mut);font-size:10.5px;text-transform:uppercase;letter-spacing:.14em;font-weight:700;padding:8px 10px;border-bottom:1.5px solid var(--ink)}
+th.r{text-align:right}
+td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.empty{padding:56px 20px;text-align:center;color:var(--mut)}
+.empty b{display:block;font-family:var(--serif);font-size:20px;color:var(--ink);margin-bottom:4px;font-weight:600}
+.tabhead{display:flex;align-items:baseline;gap:14px;margin-bottom:10px;flex-wrap:wrap}
+.tabhead h2{margin:0;font-size:32px}
+.modal-bg{position:fixed;inset:0;background:rgba(17,17,16,.55);display:grid;place-items:center;z-index:50;padding:16px}
+.modal{background:var(--paper);border-radius:3px;padding:26px;width:100%;max-width:480px;max-height:92vh;overflow:auto;border:1.5px solid var(--ink)}
+.modal.wide{max-width:700px}
+.modal h3{font-size:22px;margin-bottom:14px}
+.fld{display:block;margin-bottom:14px;font-size:10.5px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.14em}
+.fld input,.fld select,.fld textarea{display:block;width:100%;margin-top:6px;padding:11px 12px;border:1.5px solid var(--line);border-radius:2px;background:#fff;font-size:15.5px;text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink);outline:none}
+.fld input:focus,.fld select:focus,.fld textarea:focus{border-color:var(--ink)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.mact{display:flex;justify-content:flex-end;gap:10px;margin-top:12px}
+.toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:2px;z-index:99;font-weight:600;font-size:14px;max-width:90vw}
+.und{border-left:3px solid var(--ink);background:var(--paper);padding:12px 16px;margin:14px 0;font-size:14.5px}
+.und.ok{border-color:var(--ok);background:var(--okbg)}.und.err{border-color:var(--bad);background:var(--badbg)}
+.und ul{margin:6px 0 6px 18px;padding:0}
+.und .pill{margin:2px 4px 2px 0}
+/* landing */
+.land{min-height:calc(100vh - 160px);display:grid;align-items:center}
+.landgrid{display:grid;grid-template-columns:1.15fr .85fr;gap:64px;align-items:center;max-width:1000px;margin:auto;width:100%}
+.hero small{display:block;font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--acc);margin-bottom:18px}
+.hero h1{font-size:clamp(40px,6.4vw,76px);line-height:.98;letter-spacing:-.03em;font-weight:600;margin:0 0 20px}
+.hero h1 em{font-style:italic;font-weight:500}
+.hero p{max-width:30ch;color:var(--mut);font-size:17px;margin:0}
+.landcard{background:var(--paper);border:1.5px solid var(--ink);border-radius:3px;padding:30px;box-shadow:6px 6px 0 var(--ink)}
+.landcard h2{font-size:24px;margin-bottom:4px}
+.landcard input{display:block;width:100%;padding:14px 14px;font-size:17px;border:1.5px solid var(--line);border-radius:2px;background:#fff;margin:12px 0 0;outline:none}
+.landcard input:focus{border-color:var(--ink)}
+.landcard .btn{margin-top:18px}
+.lerr{color:var(--bad);font-weight:600;min-height:22px;margin-top:12px;font-size:14px}
+.ownerland{max-width:420px;margin:auto}
+/* papers & books */
+.tcard{margin-top:14px}
+.trow{display:flex;gap:20px;flex-wrap:wrap}
 .tmeta{color:var(--mut);font-size:14px;margin-top:4px}
-.codebox{background:linear-gradient(135deg,#eef2ff,#f5f3ff);border:2px dashed #a5b4fc;border-radius:14px;padding:10px 18px;text-align:center;align-self:flex-start}
-.codebox small{display:block;color:var(--mut);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
-.codebox b{font:800 30px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:5px;color:#3730a3}
-.gq{border-bottom:1px solid var(--line);padding:10px 0}
-.modal.wide{max-width:680px}
-.sh h2{margin:0 0 2px;font-size:24px}
-.sh{margin-bottom:14px}
-.livecard{border:2px solid #34d399;margin-bottom:14px}
-.card+.card{margin-top:12px}
-.startrow{display:flex;gap:10px;margin-top:14px}
-.startrow .btn.big{width:auto;padding:13px 26px}
-.codein{flex:1;min-width:0;padding:13px 16px;font:700 22px ui-monospace,Menlo,Consolas,monospace;letter-spacing:4px;text-transform:uppercase;border:2px solid var(--line);border-radius:12px;outline:none}
-.codein:focus{border-color:var(--pri)}
-.cd{text-align:center;background:#fffbeb;border-radius:14px;padding:10px 18px;align-self:flex-start}
-.cd small{display:block;color:var(--warn);font-size:11px;font-weight:700;text-transform:uppercase}.cd b{font:800 26px ui-monospace,Menlo,monospace;color:var(--warn)}
-.score{text-align:center;align-self:center}.score b{font-size:24px;display:block}.score small{color:var(--mut);font-size:12px}
-.xbar{position:sticky;top:0;z-index:15;background:#fff;border-radius:14px;box-shadow:0 2px 10px rgba(15,23,42,.1);padding:10px 16px;display:flex;align-items:center;gap:14px;margin-bottom:14px}
-.xtitle{flex:1;font-weight:800;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.xtime{text-align:center;background:#eef2ff;border-radius:12px;padding:4px 14px}.xtime small{display:block;font-size:10px;font-weight:700;color:var(--mut);text-transform:uppercase}
-.xtime b{font:800 22px ui-monospace,Menlo,monospace;color:#3730a3}
-.xtime.warn{background:var(--warnbg)}.xtime.warn b{color:var(--warn)}.xtime.crit{background:var(--badbg);animation:pulse 1s infinite}.xtime.crit b{color:var(--bad)}
-@keyframes pulse{50%{opacity:.55}}
-.xwrap{display:grid;grid-template-columns:1fr 250px;gap:14px;align-items:start}
-.opt{display:flex;gap:12px;width:100%;text-align:left;align-items:flex-start;background:#fff;border:2px solid var(--line);border-radius:12px;padding:12px 14px;margin:8px 0;cursor:pointer;font-size:16px;white-space:pre-wrap;word-break:break-word}
-.opt:hover{border-color:#a5b4fc}.opt.sel{border-color:var(--pri);background:#eef2ff}
-.ol{flex:none;width:28px;height:28px;border-radius:8px;background:#eef0f6;display:grid;place-items:center;font-weight:800}
-.opt.sel .ol{background:var(--pri);color:#fff}
-.wans{width:100%;min-height:200px;border:2px solid var(--line);border-radius:12px;padding:12px;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;outline:none;resize:vertical}
-.wans:focus{border-color:var(--pri)}
-.xnav{display:flex;gap:8px;margin-top:14px;justify-content:space-between}
-.pal{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:6px}
-.pb{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 0;font-weight:700;cursor:pointer}
-.pb.ans{background:var(--okbg);border-color:#6ee7b7}.pb.cur{outline:2px solid var(--pri)}
-.dot{display:inline-block;width:10px;height:10px;border-radius:3px;background:#fff;border:1px solid var(--line);margin:0 3px 0 6px}.dot.ans{background:var(--okbg);border-color:#6ee7b7}
+.tcard h3{font-size:22px}h3 .pill,h2 .pill{margin-left:12px}
+.codebox{border:2px solid var(--ink);background:#fff;padding:10px 18px 12px;text-align:center;align-self:flex-start}
+.codebox small{display:block;color:var(--mut);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.18em}
+.codebox b{font:700 34px/1.15 var(--mono);letter-spacing:.2em;margin-right:-.2em}
+.saverow{display:flex;gap:10px;align-items:flex-end;margin:16px 0;flex-wrap:wrap}
+.plist{display:flex;flex-direction:column;gap:12px;max-height:640px;overflow:auto;padding-right:4px}
+.qp{border:1px solid var(--line);border-radius:2px;padding:16px;background:#fff}
+.qh{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.qt{white-space:pre-wrap;word-break:break-word;margin-bottom:8px}
+.po{padding:7px 12px;margin:4px 0;border:1px solid var(--line);white-space:pre-wrap;word-break:break-word}
+.po.right{background:var(--okbg);border-color:var(--ok)}.po.wrong{background:var(--badbg);border-color:var(--bad)}.po.mine{outline:2px solid var(--ink);outline-offset:1px}
+.qimg{display:block;max-width:100%;max-height:320px;border:1px solid var(--line);margin:8px 0}
+.ma pre,.ga pre,details pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);padding:10px;margin:4px 0;font:13px/1.45 var(--mono)}
+.fixans{display:block;margin-top:8px;font-size:11px;font-weight:700;color:var(--mut);letter-spacing:.1em;text-transform:uppercase}
+.fixans select{margin-left:6px;padding:4px 8px;border:1.5px solid var(--line);border-radius:2px;background:#fff}
+.gq{border-bottom:1px solid var(--line);padding:14px 0}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{border:1px solid var(--ink);padding:2px 8px;font-size:12.5px;font-weight:600}
+/* student */
+.sh{margin-bottom:22px}.sh h2{font-size:clamp(34px,5vw,52px);letter-spacing:-.03em;margin:0}
+.livecard{border:2px solid var(--ink);box-shadow:6px 6px 0 var(--acc);margin-bottom:22px}
+.livecard h3{font-size:28px;margin:8px 0 4px}
+.startrow{display:flex;gap:12px;margin-top:20px}
+.startrow .btn.big{width:auto;padding:15px 34px}
+.codein{flex:1;min-width:0;padding:14px 16px;font:700 24px var(--mono);letter-spacing:.22em;text-transform:uppercase;border:2px solid var(--ink);border-radius:2px;background:#fff;outline:none}
+.codein:focus{border-color:var(--acc)}
+.codein::placeholder{letter-spacing:.1em;font-size:16px;font-weight:400;color:#aaa49a}
+.waitcard{text-align:center;padding:56px 20px;border-style:dashed}
+.waitcard .ring2{width:14px;height:14px;border-radius:50%;background:var(--acc);margin:0 auto 18px;animation:pulse 1.4s ease-in-out infinite}
+.waitcard b{display:block;font-family:var(--serif);font-size:28px;font-weight:600;margin:0 0 6px}
+@keyframes pulse{50%{transform:scale(1.9);opacity:.25}}
+.score{text-align:right;align-self:center}.score b{font:600 28px var(--serif);display:block}.score small{color:var(--mut);font-size:12px}
+.cd{text-align:center}
+/* exam */
+.xbar{position:sticky;top:0;z-index:15;background:var(--bg);border-bottom:2px solid var(--ink);padding:12px 0;display:flex;align-items:center;gap:18px;margin:-30px 0 24px;padding-top:14px}
+.xtitle{flex:1;font-family:var(--serif);font-weight:600;font-size:20px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xtime{text-align:right}.xtime small{display:block;font-size:10px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.16em}
+.xtime b{font:700 28px var(--mono);letter-spacing:.02em}
+.xtime.warn b{color:var(--warn)}.xtime.crit b{color:var(--acc);animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.4}}
+.xwrap{display:grid;grid-template-columns:1fr 240px;gap:28px;align-items:start}
+.xq{padding:28px}
+.xq .qt.big{font-family:var(--serif);font-size:23px;line-height:1.4}
+.opt{display:flex;gap:14px;width:100%;text-align:left;align-items:flex-start;background:#fff;border:1.5px solid var(--line);border-radius:2px;padding:14px 16px;margin:10px 0;cursor:pointer;font-size:16.5px;white-space:pre-wrap;word-break:break-word}
+.opt:hover{border-color:var(--ink)}.opt.sel{border-color:var(--ink);background:var(--ink);color:#fff}
+.ol{flex:none;font:700 15px var(--mono);width:22px;padding-top:1px;color:var(--mut)}.opt.sel .ol{color:var(--acc)}
+.wans{width:100%;min-height:220px;border:1.5px solid var(--line);border-radius:2px;padding:14px;font:15px/1.55 var(--mono);outline:none;resize:vertical;background:#fff}
+.wans:focus{border-color:var(--ink)}
+.xnav{display:flex;gap:10px;margin-top:20px;justify-content:space-between}
+.pal{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:6px}
+.pb{border:1.5px solid var(--line);background:#fff;padding:8px 0;font-weight:700;cursor:pointer;border-radius:2px}
+.pb.ans{background:var(--ink);color:#fff;border-color:var(--ink)}.pb.cur{outline:2px solid var(--acc);outline-offset:2px}
+.dot{display:inline-block;width:10px;height:10px;background:#fff;border:1.5px solid var(--line);margin:0 3px 0 6px}.dot.ans{background:var(--ink);border-color:var(--ink)}
+/* result */
 .resbox{max-width:760px;margin:auto}
-.bigscore{display:flex;gap:26px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
-.ring{--p:0;width:130px;height:130px;border-radius:50%;background:conic-gradient(var(--ok) calc(var(--p)*1%),#e8ebf4 0);display:grid;place-items:center;position:relative}
-.ring:before{content:"";position:absolute;inset:12px;background:#fff;border-radius:50%}
-.ring b{position:relative;font-size:30px}.ring b small{font-size:15px;color:var(--mut)}
-.sc1{font-size:16px;margin:4px 0}
-@media(max-width:860px){.xwrap{grid-template-columns:1fr}.xpal{order:-1}.startrow{flex-direction:column}.startrow .btn.big{width:100%}.xbar{gap:8px;padding:8px 10px}}
+.bigscore{display:flex;gap:30px;align-items:center;flex-wrap:wrap;margin:14px 0}
+.ring{--p:0;width:140px;height:140px;border-radius:50%;background:conic-gradient(var(--ink) calc(var(--p)*1%),var(--line) 0);display:grid;place-items:center;position:relative}
+.ring:before{content:"";position:absolute;inset:10px;background:var(--paper);border-radius:50%}
+.ring b{position:relative;font:600 34px var(--serif)}.ring b small{font-size:16px;color:var(--mut)}
+.sc1{font-size:16px;margin:5px 0}
+@media(max-width:860px){.landgrid{grid-template-columns:1fr;gap:34px}.xwrap{grid-template-columns:1fr}.xpal{order:-1}.startrow{flex-direction:column}.startrow .btn.big{width:100%}.hwrap{gap:14px;padding:12px 16px}main{padding:22px 16px 60px}.two{grid-template-columns:1fr}.xbar{margin-top:-22px}.xq{padding:18px}.landcard{box-shadow:4px 4px 0 var(--ink)}.livecard{box-shadow:4px 4px 0 var(--acc)}table{font-size:13.5px}}
+@media print{header,footer,.noprint{display:none!important}body{background:#fff}}
 </style>
 </head>
 <body>
 <header class="noprint"><div class="hwrap">
-  <div class="logo"><i>🎓</i><span>I-Tech Educate<small>Pioneering in Excellence</small></span></div>
+  <div class="logo"><b>I-Tech Educate</b><small>Pioneering in Excellence</small></div>
   <nav id="nav"></nav>
   <span class="demo" id="who"></span>
 </div></header>
@@ -212,13 +171,15 @@ function toast(m){const t=document.createElement('div');t.className='toast nopri
 const timers=[];function clearTimers(){while(timers.length)clearInterval(timers.pop())}
 
 /* ---------- session + api ---------- */
-let auth=(()=>{try{return JSON.parse(localStorage.getItem(LSK))||{}}catch(e){return{}}})();
-function setAuth(a){auth=a||{};if(a&&a.token)localStorage.setItem(LSK,JSON.stringify(a));else localStorage.removeItem(LSK)}
+const mode=()=>/^#\/owner/.test(location.hash)?'owner':'student';
+function loadAuth(){try{return JSON.parse(localStorage.getItem(LSK+'_'+mode()))||{}}catch(e){return{}}}
+let auth=loadAuth();
+function setAuth(a){auth=a||{};if(a&&a.token)localStorage.setItem(LSK+'_'+mode(),JSON.stringify(a));else localStorage.removeItem(LSK+'_'+mode())}
 async function api(path,o={}){
   const h={'Content-Type':'application/json'};if(auth.token)h.Authorization='Bearer '+auth.token;
   let r;try{r=await fetch('/api/'+path,{method:o.method||'GET',headers:h,body:o.body?JSON.stringify(o.body):undefined})}catch(e){const x=new Error('No internet connection. Please check and try again.');x.offline=true;throw x}
   let j={};try{j=await r.json()}catch(e){}
-  if(r.status===401&&auth.token&&path!=='owner/login'){setAuth({});state.tab='lookup';home=null;showLogin('Your session ended. Please log in again.');throw Object.assign(new Error('Session ended'),{status:401,silent:true})}
+  if(r.status===401&&auth.token&&path!=='owner/login'){setAuth({});state.tab='tests';home=null;showLogin('Your session ended. Please log in again.');throw Object.assign(new Error('Session ended'),{status:401,silent:true})}
   if(!r.ok){const e=new Error(j.error||'Server error ('+r.status+')');e.status=r.status;e.code=j.code;throw e}
   return j;
 }
@@ -255,35 +216,36 @@ function modal(title,body,onSave,label,wide){
   const i=f.querySelector('input,select');i&&i.focus();
 }
 /* ---------- login ---------- */
-function showLogin(msg){
+function showLogin(msg){mode()==='owner'?showOwnerLogin(msg):showStudentLogin(msg)}
+function showStudentLogin(msg){
   clearTimers();drawHeader();
-  $('#app').innerHTML=`<div class="land"><div class="card landcard">
-   <div class="landhead"><h1>🎓 I-Tech Educate</h1><p>Pioneering in Excellence</p></div>
-   <div class="seg"><button id="sg1" class="on">Student</button><button id="sg2">Owner</button></div>
-   <div id="pnl1"><h2>Student login</h2>
-     <input id="nm" autocomplete="name" placeholder="Your full name" maxlength="60">
+  $('#app').innerHTML=`<div class="land"><div class="landgrid"><div class="hero"><small>Online examinations</small><h1>Your exam begins when the <em>code</em> does.</h1><p>Enter your name and phone number, then wait. The code appears on this page the moment your sir releases it.</p></div>
+   <div class="landcard"><h2>Student login</h2>
+     <input id="nm" autocomplete="name" placeholder="Full name" maxlength="60">
      <input id="ph" type="tel" inputmode="numeric" autocomplete="tel" placeholder="Phone number" maxlength="14">
-     <button class="btn pri big" id="goS">Continue</button></div>
-   <div id="pnl2" style="display:none"><h2>Owner login</h2><p class="mut">Enter your owner PIN.</p>
-     <input id="pin" type="password" inputmode="numeric" placeholder="PIN" maxlength="12">
-     <button class="btn pri big" id="goO">Log in</button></div>
-   <div class="lerr" id="lerr">${esc(msg||'')}</div></div></div>`;
-  const pick=n=>{$('#sg1').classList.toggle('on',n==1);$('#sg2').classList.toggle('on',n==2);$('#pnl1').style.display=n==1?'':'none';$('#pnl2').style.display=n==2?'':'none';$('#lerr').textContent='';(n==1?$('#nm'):$('#pin')).focus()};
-  $('#sg1').onclick=()=>pick(1);$('#sg2').onclick=()=>pick(2);
-  const fail=e=>{$('#lerr').textContent=e.code==='NO_DB'?'⚠ '+e.message:e.message};
+     <button class="btn pri big" id="goS">Continue</button>
+     <div class="lerr" id="lerr">${esc(msg||'')}</div></div></div></div>`;
+  const fail=e=>{$('#lerr').textContent=e.message};
   const doS=async()=>{try{const r=await api('student/login',{method:'POST',body:{name:$('#nm').value,phone:$('#ph').value}});setAuth({token:r.token,role:'student',name:r.student.name});home=null;render()}catch(e){fail(e)}};
-  const doO=async()=>{try{const r=await api('owner/login',{method:'POST',body:{pin:$('#pin').value}});setAuth({token:r.token,role:'owner'});state.tab='tests';render()}catch(e){fail(e)}};
-  $('#goS').onclick=doS;$('#goO').onclick=doO;
-  $('#nm').onkeydown=e=>{if(e.key=='Enter')$('#ph').focus()};$('#ph').onkeydown=e=>{if(e.key=='Enter')doS()};$('#pin').onkeydown=e=>{if(e.key=='Enter')doO()};
+  $('#goS').onclick=doS;$('#nm').onkeydown=e=>{if(e.key=='Enter')$('#ph').focus()};$('#ph').onkeydown=e=>{if(e.key=='Enter')doS()};
   $('#nm').focus();
-  api('health').then(h=>{if(!h.db)$('#lerr').textContent='⚠ The database is not connected yet (owner: add Neon in Vercel → Storage).'}).catch(()=>{});
+}
+function showOwnerLogin(msg){
+  clearTimers();drawHeader();
+  $('#app').innerHTML=`<div class="land"><div class="ownerland"><div class="landcard"><h2>Owner</h2><p class="mut" style="margin:0">Enter your PIN to open the dashboard.</p>
+     <input id="pin" type="password" inputmode="numeric" placeholder="PIN" maxlength="12">
+     <button class="btn pri big" id="goO">Open dashboard</button>
+     <div class="lerr" id="lerr">${esc(msg||'')}</div></div></div></div>`;
+  const doO=async()=>{try{const r=await api('owner/login',{method:'POST',body:{pin:$('#pin').value}});setAuth({token:r.token,role:'owner'});state.tab='tests';render()}catch(e){$('#lerr').textContent=e.code==='NO_DB'?e.message:e.message}};
+  $('#goO').onclick=doO;$('#pin').onkeydown=e=>{if(e.key=='Enter')doO()};$('#pin').focus();
+  api('health').then(h=>{if(!h.db)$('#lerr').textContent='The database is not connected yet. Add Neon in Vercel, under Storage.'}).catch(()=>{});
 }
 
 /* ---------- Books (question banks) ---------- */
 let draft=null,bankCache={};
 function loadScript(src){return new Promise((ok,no)=>{if(document.querySelector('script[src="'+src+'"]'))return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('Could not load '+src));document.head.appendChild(s)})}
 async function rBooks(){
-  $('#app').innerHTML=`<div class="card"><div class="tabhead"><h2>Books</h2><button class="btn pri" id="upBtn" style="margin-left:auto">⬆ Upload book (PDF)</button><input type="file" id="upFile" accept="application/pdf,.pdf" hidden></div>
+  $('#app').innerHTML=`<div class="card"><div class="tabhead"><h2>Books</h2><button class="btn pri" id="upBtn" style="margin-left:auto">Upload book (PDF)</button><input type="file" id="upFile" accept="application/pdf,.pdf" hidden></div>
   <div class="mut">Upload a question book as a PDF (with its answer key). The system reads every question and answer, captures pictures, and tells you if anything could not be read. Then you can make papers from it.</div></div>
   <div id="upl"></div><div class="card" style="margin-top:16px"><h4 style="margin-top:0">Your books</h4><div id="bankList">Loading…</div></div><div id="bankView"></div>`;
   $('#upBtn').onclick=()=>$('#upFile').click();
@@ -330,13 +292,13 @@ async function handleUpload(file){
   }catch(e){box.innerHTML=`<div class="und err" style="margin-top:16px"><b>Could not read this file.</b> ${esc(e.message||'')}<br>Please check that it is a normal PDF (not password-protected).</div>`}
 }
 function reportHTML(r){
-  if(r.scanned)return `<div class="und err"><b>⚠ I can't read the questions in this PDF.</b> It looks like scanned photos with no selectable text. Please upload a text-based PDF (one where you can select and copy the words), or ask for a better copy of the book.</div>`;
-  if(!r.total)return `<div class="und err"><b>⚠ I couldn't find any numbered questions.</b> Questions should start like “1.” or “1)” and the answer key should be headed “Answer Key”. Please check the PDF or tell Claude what format this book uses.</div>`;
+  if(r.scanned)return `<div class="und err"><b>I can't read the questions in this PDF.</b> It looks like scanned photos with no selectable text. Please upload a text-based PDF (one where you can select and copy the words), or ask for a better copy of the book.</div>`;
+  if(!r.total)return `<div class="und err"><b>I couldn't find any numbered questions.</b> Questions should start like “1.” or “1)” and the answer key should be headed “Answer Key”. Please check the PDF or tell Claude what format this book uses.</div>`;
   const li=[`<b>${r.total}</b> questions found: <b>${r.mcq}</b> multiple-choice, <b>${r.written}</b> written`,
     `Answers matched: <b>${r.mcqWithAnswer}/${r.mcq}</b> MCQ answers, <b>${r.writtenWithAnswer}/${r.written}</b> written model answers`,
     r.withImages?`<b>${r.withImages}</b> questions have pictures — captured`:null].filter(Boolean);
-  if(r.ok)return `<div class="und ok"><b>✅ I can see all the questions and all the answers.</b><ul>${li.map(x=>'<li>'+x+'</li>').join('')}</ul><div class="mut">Skim the list below to be sure, then save the book.</div></div>`;
-  return `<div class="und err"><b>⚠ Some things could not be read — please check before using this book.</b><ul>${li.map(x=>'<li>'+x+'</li>').join('')}</ul><b>Problems:</b><ul>${r.issues.slice(0,25).map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>${r.issues.length>25?'…and '+(r.issues.length-25)+' more.':''}<div>You can fix a wrong MCQ answer in the list below. For anything else, tell Claude about this book's format and I'll adjust the reader.</div></div>`;
+  if(r.ok)return `<div class="und ok"><b>I can see all the questions and all the answers.</b><ul>${li.map(x=>'<li>'+x+'</li>').join('')}</ul><div class="mut">Skim the list below to be sure, then save the book.</div></div>`;
+  return `<div class="und err"><b>Some things could not be read — please check before using this book.</b><ul>${li.map(x=>'<li>'+x+'</li>').join('')}</ul><b>Problems:</b><ul>${r.issues.slice(0,25).map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>${r.issues.length>25?'…and '+(r.issues.length-25)+' more.':''}<div>You can fix a wrong MCQ answer in the list below. For anything else, tell Claude about this book's format and I'll adjust the reader.</div></div>`;
 }
 function qPreview(q,idx,editable){
   const opts=q.kind==='mcq'?Object.keys(q.options||{}).map(k=>`<div class="po ${q.answer===k?'right':''}"><b>${k.toUpperCase()}.</b> ${esc(q.options[k])}${q.answer===k?' ✓':''}</div>`).join(''):'';
@@ -358,7 +320,7 @@ function showDraft(){
   $('#bkCancel').onclick=()=>{draft=null;$('#upl').innerHTML=''};
   const sv=$('#bkSave');if(sv)sv.onclick=async()=>{
     sv.disabled=true;sv.textContent='Saving…';
-    try{const rep=d.report;await api('owner/banks',{method:'POST',body:{name:$('#bkName').value,questions:d.questions,report:{total:rep.total,mcq:rep.mcq,written:rep.written}}});draft=null;$('#upl').innerHTML='';toast('Book saved ✔');loadBanks()}
+    try{const rep=d.report;await api('owner/banks',{method:'POST',body:{name:$('#bkName').value,questions:d.questions,report:{total:rep.total,mcq:rep.mcq,written:rep.written}}});draft=null;$('#upl').innerHTML='';toast('Book saved ');loadBanks()}
     catch(e){sv.disabled=false;sv.textContent='Save book';toast(e.message.length<160?e.message:'Could not save (file may be too big)')}};
 }
 function qrefresh(i){const el=$('#draftList');if(el&&draft){const n=el.children[i];if(n){const t=document.createElement('div');t.innerHTML=qPreview(draft.questions[i],i,true);n.replaceWith(t.firstChild);const s=el.children[i].querySelector('[data-fix]');if(s)s.onchange=()=>{draft.questions[i].answer=s.value;qrefresh(i)}}}}
@@ -386,14 +348,14 @@ async function rTests(){
     const r=await api('owner/tests');if(!$('#tlist'))return;
     $('#tlist').innerHTML=r.tests.length?r.tests.map(t=>`<div class="card tcard">
       <div class="trow"><div style="flex:1;min-width:200px"><h3 style="margin:0">${esc(t.title)} ${statusPill(t.status)}</h3><div class="mut">${esc(t.description||'')}</div>
-        <div class="tmeta">⏱ ${t.durationMin} min · ❓ ${t.questionCount} questions · 📖 ${esc(t.bank)}</div>
+        <div class="tmeta">${t.durationMin} min · ${t.questionCount} questions · ${esc(t.bank)}</div>
         ${t.status==='draft'?'':`<div class="tmeta">${fdt(t.start)} → ${ftime(t.end)} · Started: <b>${t.started}</b> · Submitted: <b>${t.submitted}</b></div>`}</div>
        ${t.status==='live'?`<div class="codebox"><small>Exam code</small><b>${esc(t.code)}</b></div>`:''}</div>
       <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
-        ${t.status==='draft'?`<button class="btn pri sm" data-rel="${t.id}">▶ Release code</button>`:''}
-        ${t.status==='live'?`<button class="btn sm danger" data-stop="${t.id}">■ Stop exam now</button>`:''}
+        ${t.status==='draft'?`<button class="btn pri sm" data-rel="${t.id}">Release code</button>`:''}
+        ${t.status==='live'?`<button class="btn sm danger" data-stop="${t.id}">Stop exam now</button>`:''}
         ${t.status!=='draft'?`<button class="btn ${t.status==='live'?'':'pri '}sm" data-res="${t.id}">Results & marking</button>`:''}
-        <button class="btn sm" data-print="${t.id}">🖨 Paper</button><button class="btn sm" data-key="${t.id}">🖨 Answer key</button>
+        <button class="btn sm" data-print="${t.id}">Paper</button><button class="btn sm" data-key="${t.id}">Answer key</button>
         ${t.status!=='live'?`<button class="btn sm danger" data-delt="${t.id}">Delete</button>`:''}</div></div>`).join(''):'<div class="empty"><b>No papers yet</b>Upload a book, then make your first paper.</div>';
     document.querySelectorAll('[data-res]').forEach(b=>b.onclick=()=>{state.testView=+b.dataset.res;rTests()});
     document.querySelectorAll('[data-print]').forEach(b=>b.onclick=()=>printPaper(+b.dataset.print,false));
@@ -464,8 +426,8 @@ async function rTestResults(id){
     const pc=x=>x.totalMarks?Math.round(x.obtained/x.totalMarks*100)+'%':'–';
     $('#app').innerHTML=`<div class="card"><div class="tabhead"><button class="btn sm" id="bk">← All papers</button><h2>${esc(t.title)}</h2>${statusPill(t.status)}
       <div class="codebox" style="margin-left:auto"><small>Exam code</small><b>${esc(t.code||'')}</b></div></div>
-      <div class="tmeta">📅 ${fdt(t.start)} → ${ftime(t.end)} · ⏱ ${t.durationMin} min · ${r.questions.length} questions · <b>${sub.length}</b> submitted, <b>${inp.length}</b> writing now, <b>${none.length}</b> not started</div>
-      <div style="margin:12px 0"><button class="btn sm" id="csv">⬇ Download results (CSV)</button> <button class="btn sm" id="rf">↻ Refresh</button> <span class="mut" style="font-size:12px">auto-refreshes every 10 s</span></div>
+      <div class="tmeta">${fdt(t.start)} → ${ftime(t.end)} · ${t.durationMin} min · ${r.questions.length} questions · <b>${sub.length}</b> submitted, <b>${inp.length}</b> writing now, <b>${none.length}</b> not started</div>
+      <div style="margin:12px 0"><button class="btn sm" id="csv">Download results (CSV)</button> <button class="btn sm" id="rf">↻ Refresh</button> <span class="mut" style="font-size:12px">auto-refreshes every 10 s</span></div>
       <table><tr><th>Student</th><th>Status</th><th class="r">MCQ</th>${hasW?'<th class="r">Written</th>':''}<th class="r">Total</th><th>Submitted</th><th></th></tr>
       ${rows.map(x=>`<tr><td><b>${esc(x.name)}</b><div class="mut" style="font-size:12px">${esc(x.phone)}</div></td>
         <td>${x.state==='submitted'?'<span class="pill ok">Submitted'+(x.auto?' (time up)':'')+'</span>':x.state==='in_progress'?'<span class="pill warn">Writing…</span>':'<span class="pill mut">Not started</span>'}</td>
@@ -511,16 +473,16 @@ function drawHome(){
   if(!home||exam)return;
   const T=home.tests,live=T.filter(t=>t.status==='live'&&t.attempt!=='submitted'),done=T.filter(t=>t.attempt==='submitted'||t.status==='closed');
   const keep=$('#codein')?$('#codein').value:'';
-  $('#app').innerHTML=`<div class="sh"><h2>Hi ${esc(home.student.name.split(' ')[0])} 👋</h2><div class="mut">I-Tech Educate · Your online tests</div></div>
+  $('#app').innerHTML=`<div class="sh"><h2>Hello, ${esc(home.student.name.split(' ')[0])}.</h2><div class="mut">Your online exams</div></div>
   ${live.map(t=>`<div class="card livecard"><div class="trow"><div style="flex:1;min-width:210px"><span class="pill ok">● Live now</span><h3>${esc(t.title)}</h3><div class="mut">${esc(t.description||'')}</div>
-    <div class="tmeta">⏱ ${t.durationMin} min · ❓ ${t.questionCount} questions · ${t.totalMarks} marks</div>
+    <div class="tmeta">${t.durationMin} min · ${t.questionCount} questions · ${t.totalMarks} marks</div>
     <div class="tmeta">Closes at <b>${ftime(t.end)}</b> — <b data-left="${t.end}">${clock(t.end-nowS())}</b> left</div></div>
     ${t.attempt==='inprogress'?`<div style="align-self:center"><button class="btn pri big" data-resume="${t.id}">Resume exam →</button></div>`:`<div class="codebox"><small>Today's exam code</small><b>${esc(t.code)}</b></div>`}</div>
     ${t.attempt==='inprogress'?'':`<div class="startrow"><input class="codein" id="codein" data-t="${t.id}" placeholder="Enter code" maxlength="10" autocapitalize="characters" autocomplete="off" value="${esc(keep)}"><button class="btn pri big" data-start="${t.id}">Start exam</button></div>
     <div class="mut" style="font-size:12px;margin-top:6px">Once you start, the timer runs until ${ftime(t.end)}. When time ends your answers are submitted automatically.</div>`}</div>`).join('')}
-  ${done.length?'<h4>Completed</h4>'+done.map(t=>`<div class="card"><div class="trow"><div style="flex:1"><h3>${esc(t.title)}</h3><div class="tmeta">📅 ${fdt(t.start)} · ${t.questionCount} questions</div></div>
+  ${done.length?'<h4>Completed</h4>'+done.map(t=>`<div class="card"><div class="trow"><div style="flex:1"><h3>${esc(t.title)}</h3><div class="tmeta">${fdt(t.start)} · ${t.questionCount} questions</div></div>
     ${t.attempt==='submitted'?`<div class="score"><b>${t.obtained}/${t.totalMarks}</b><small>${t.graded?'final score':'MCQ score · written pending'}</small></div><div style="align-self:center"><button class="btn sm" data-result="${t.id}">View result</button></div>`:'<span class="pill mut" style="align-self:center">Not attended</span>'}</div></div>`).join(''):''}
-  ${!live.length?'<div class="card waitcard"><div class="big">⏳</div><b>Waiting for the exam code</b><span class="mut">Stay on this page. When your sir releases the code it will appear here by itself.</span></div>':''}`;
+  ${!live.length?'<div class="card waitcard"><div class="ring2"></div><b>Waiting for the exam code</b><span class="mut">Stay on this page. When your sir releases the code it will appear here by itself.</span></div>':''}`;
   document.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>startExam(+b.dataset.start));
   document.querySelectorAll('[data-resume]').forEach(b=>b.onclick=()=>resumeExam(+b.dataset.resume));
   document.querySelectorAll('[data-result]').forEach(b=>b.onclick=()=>viewResult(+b.dataset.result));
@@ -589,7 +551,7 @@ function changed(onlyPal){const x=exam;x.dirty=true;clearTimeout(x.saveT);x.save
 async function saveNow(){
   const x=exam;if(!x||x.done)return;x.dirty=false;
   try{await api('student/save',{method:'POST',body:{testId:x.p.testId,answers:x.answers}});const s=$('#savest');if(s)s.textContent='All answers saved ✓'}
-  catch(e){x.dirty=true;const s=$('#savest');if(s)s.textContent='⚠ Not saved — check your internet'}
+  catch(e){x.dirty=true;const s=$('#savest');if(s)s.textContent='Not saved — check your internet'}
 }
 async function submitExam(auto){
   const x=exam;if(!x||x.done||x.busy)return;x.busy=true;clearTimeout(x.saveT);
@@ -604,11 +566,11 @@ async function submitExam(auto){
 function showResult(r,justNow){
   clearTimers();
   const pct=r.totalMarks?Math.round(r.obtained/r.totalMarks*100):0;
-  $('#app').innerHTML=`<div class="resbox card"><div class="mut">${justNow?(r.auto?'⏰ Time was up — your exam was submitted automatically':'✅ Exam submitted'):'Result'}</div><h2 style="margin:4px 0 14px">${esc(r.title)}</h2>
+  $('#app').innerHTML=`<div class="resbox card"><div class="mut">${justNow?(r.auto?'Time was up — your exam was submitted automatically':'Exam submitted'):'Result'}</div><h2 style="margin:4px 0 14px">${esc(r.title)}</h2>
    <div class="bigscore"><div class="ring" style="--p:${pct}"><b>${r.obtained}<small>/${r.totalMarks}</small></b></div>
    <div><div class="sc1">MCQ score: <b>${r.mcqScore}/${r.mcqTotal}</b></div>${r.writtenCount?`<div class="sc1">Written (${r.writtenCount} question${r.writtenCount>1?'s':''}): ${r.graded?'<b>'+r.writtenScore+'</b> marks':'<span class="pill warn">being marked by your sir</span>'}</div>`:''}
    <div class="sc1">Percentage${r.writtenCount&&!r.graded?' so far':''}: <b>${pct}%</b></div></div></div>
-   ${!r.windowClosed?`<div class="und">🔒 Correct answers will be shown after everyone's exam time ends at <b>${ftime(r.windowEnds)}</b>. <a id="rfr" style="cursor:pointer;text-decoration:underline">Refresh</a></div>`:''}
+   ${!r.windowClosed?`<div class="und">Correct answers will be shown after everyone's exam time ends at <b>${ftime(r.windowEnds)}</b>. <a id="rfr" style="cursor:pointer;text-decoration:underline">Refresh</a></div>`:''}
    <button class="btn pri" id="back">← Back to my tests</button></div>
    <h4 style="max-width:760px;margin:18px auto 8px">Question by question</h4><div class="plist" style="max-width:760px;margin:auto">${r.review.map(reviewQ).join('')}</div>`;
   $('#back').onclick=()=>{home=null;render()};
@@ -627,10 +589,14 @@ function reviewQ(q){
 }
 
 /* ---------- boot ---------- */
-(function boot(){
-  if(auth.token&&(auth.role==='owner'||auth.role==='student'))return render();
+function route(){
+  clearTimers();auth=loadAuth();home=null;exam=null;
+  if(mode()==='owner'&&auth.token&&auth.role==='owner')return render();
+  if(mode()==='student'&&auth.token&&auth.role==='student')return render();
   showLogin();
-})();
+}
+window.addEventListener('hashchange',route);
+route();
 </script>
 </body>
 </html>
