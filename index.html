@@ -34,7 +34,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;letter-spacing:.06em;pa
 .mut{color:var(--mut)}
 .r{text-align:right}
 .btn{background:var(--paper);border:1.5px solid var(--ink);border-radius:2px;padding:10px 18px;font-weight:600;font-size:14px;cursor:pointer;transition:background .12s,color .12s;white-space:nowrap}
-.btn:hover{background:var(--ink);color:#fff}
+@media(hover:hover){.btn:hover{background:var(--ink);color:#fff}}
 .btn.pri{background:var(--ink);color:#fff}.btn.pri:hover{background:var(--acc);border-color:var(--acc)}
 .btn.ghost{border-color:transparent;background:none;color:var(--mut)}.btn.ghost:hover{color:var(--ink);background:none}
 .btn.danger{border-color:var(--bad);color:var(--bad)}.btn.danger:hover{background:var(--bad);color:#fff}
@@ -122,11 +122,11 @@ td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .xtime b{font:700 28px var(--mono);letter-spacing:.02em}
 .xtime.warn b{color:var(--warn)}.xtime.crit b{color:var(--acc);animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.4}}
-.xwrap{display:grid;grid-template-columns:1fr 240px;gap:28px;align-items:start}
+.xwrap{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:28px;align-items:start}
 .xq{padding:28px}
 .xq .qt.big{font-family:var(--serif);font-size:23px;line-height:1.4}
 .opt{display:flex;gap:14px;width:100%;text-align:left;align-items:flex-start;background:#fff;border:1.5px solid var(--line);border-radius:2px;padding:14px 16px;margin:10px 0;cursor:pointer;font-size:16.5px;white-space:pre-wrap;word-break:break-word}
-.opt:hover{border-color:var(--ink)}.opt.sel{border-color:var(--ink);background:var(--ink);color:#fff}
+@media(hover:hover){.opt:hover{border-color:var(--ink)}}.opt.sel{border-color:var(--ink);background:var(--ink);color:#fff}
 .ol{flex:none;font:700 15px var(--mono);width:22px;padding-top:1px;color:var(--mut)}.opt.sel .ol{color:var(--acc)}
 .wans{width:100%;min-height:220px;border:1.5px solid var(--line);border-radius:2px;padding:14px;font:15px/1.55 var(--mono);outline:none;resize:vertical;background:#fff}
 .wans:focus{border-color:var(--ink)}
@@ -142,9 +142,19 @@ td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .ring:before{content:"";position:absolute;inset:10px;background:var(--paper);border-radius:50%}
 .ring b{position:relative;font:600 34px var(--serif)}.ring b small{font-size:16px;color:var(--mut)}
 .sc1{font-size:16px;margin:5px 0}
-@media(max-width:860px){.landgrid{grid-template-columns:1fr;gap:34px}.xwrap{grid-template-columns:1fr}.xpal{order:-1}.startrow{flex-direction:column}.startrow .btn.big{width:100%}.hwrap{gap:14px;padding:12px 16px}main{padding:22px 16px 60px}.two{grid-template-columns:1fr}.xbar{margin-top:-22px}.xq{padding:18px}.landcard{box-shadow:4px 4px 0 var(--ink)}.livecard{box-shadow:4px 4px 0 var(--acc)}table{font-size:13.5px}}
+@media(max-width:860px){.landgrid{grid-template-columns:1fr;gap:34px}.xwrap{grid-template-columns:minmax(0,1fr)}.xq .qt.big{font-size:19px}.pal{grid-template-columns:repeat(auto-fill,minmax(36px,1fr))}.pb{padding:7px 0}.startrow{flex-direction:column}.startrow .btn.big{width:100%}.hwrap{gap:14px;padding:12px 16px}main{padding:22px 16px 60px}.two{grid-template-columns:1fr}.xbar{margin-top:-22px}.xq{padding:18px}.landcard{box-shadow:4px 4px 0 var(--ink)}.livecard{box-shadow:4px 4px 0 var(--acc)}table{font-size:13.5px}}
 @media print{header,footer,.noprint{display:none!important}body{background:#fff}}
 .bkrow{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 0;border-top:1px solid var(--line)}.bkrow:first-child{border-top:0}.bkn{flex:1;min-width:200px}.bka{display:flex;gap:8px}
+*{-webkit-tap-highlight-color:transparent}
+button,.opt,.pb,a,select,[data-tab]{touch-action:manipulation}
+.btn:active,.opt:active,.pb:active{transform:translateY(1px);filter:brightness(.94)}
+.busy{opacity:.55;pointer-events:none}
+.btn.busy::after{content:"";display:inline-block;width:11px;height:11px;margin-left:8px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .6s linear infinite;vertical-align:-2px}
+@keyframes spin{to{transform:rotate(360deg)}}
+#topbar{position:fixed;top:0;left:0;height:3px;background:var(--acc);width:0;z-index:100;opacity:0;transition:width .3s ease,opacity .2s}
+.xwrap>*{min-width:0}main{overflow-x:clip}
+body.inexam header{position:static}
+.opt,.pb{transition:none}
 </style>
 </head>
 <body>
@@ -176,15 +186,26 @@ const mode=()=>/^#\/owner/.test(location.hash)?'owner':'student';
 function loadAuth(){try{return JSON.parse(localStorage.getItem(LSK+'_'+mode()))||{}}catch(e){return{}}}
 let auth=loadAuth();
 function setAuth(a){auth=a||{};if(a&&a.token)localStorage.setItem(LSK+'_'+mode(),JSON.stringify(a));else localStorage.removeItem(LSK+'_'+mode())}
+const cache={};let inflight=0,lastBtn=null,lastBtnT=0;
+const _note=e=>{const b=e.target.closest&&e.target.closest('button');if(b){lastBtn=b;lastBtnT=Date.now()}};
+document.addEventListener('pointerdown',_note,true);document.addEventListener('click',_note,true);
+function topbar(on){let t=document.getElementById('topbar');if(!t){t=document.createElement('div');t.id='topbar';document.body.appendChild(t)}
+  if(on){t.style.opacity=1;t.style.width='70%'}else{t.style.width='100%';setTimeout(()=>{if(!inflight){t.style.opacity=0;setTimeout(()=>{if(!inflight)t.style.width='0'},220)}},180)}}
 async function api(path,o={}){
+  let btn=null;if(lastBtn&&Date.now()-lastBtnT<1500&&document.contains(lastBtn)&&!(exam&&lastBtn.id!=='xsub')&&!lastBtn.matches('.opt,.pb')){btn=lastBtn;lastBtn=null;btn.classList.add('busy')}
+  inflight++;topbar(true);
+  try{return await api0(path,o)}finally{inflight--;if(btn)btn.classList.remove('busy');if(!inflight)topbar(false)}
+}
+async function api0(path,o={}){
   const h={'Content-Type':'application/json'};if(auth.token)h.Authorization='Bearer '+auth.token;
   let r;try{r=await fetch('/api/'+path,{method:o.method||'GET',headers:h,body:o.body?JSON.stringify(o.body):undefined})}catch(e){const x=new Error('No internet connection. Please check and try again.');x.offline=true;throw x}
   let j={};try{j=await r.json()}catch(e){}
   if(r.status===401&&auth.token&&path!=='owner/login'){setAuth({});state.tab='tests';home=null;showLogin('Your session ended. Please log in again.');throw Object.assign(new Error('Session ended'),{status:401,silent:true})}
   if(!r.ok){const e=new Error(j.error||'Server error ('+r.status+')');e.status=r.status;e.code=j.code;throw e}
+  if(!o.method||o.method==='GET')cache[path]=j;
   return j;
 }
-function logout(){clearTimers();setAuth({});home=null;exam=null;showLogin()}
+function logout(){document.body.classList.remove('inexam');for(const k in cache)delete cache[k];window._pf=0;clearTimers();setAuth({});home=null;exam=null;showLogin()}
 
 /* ---------- state / router ---------- */
 let state={tab:'tests',testView:null};
@@ -198,8 +219,9 @@ function drawHeader(){
   else{nav.innerHTML='';who.textContent=''}
 }
 function render(){
-  clearTimers();
+  clearTimers();document.body.classList.remove('inexam');
   if(auth.role==='owner'){
+    if(!window._pf){window._pf=1;['owner/tests','owner/banks','owner/roster'].forEach(p=>api(p).catch(()=>{}))}
     drawHeader();
     document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===state.tab));
     ({tests:rTests,books:rBooks,students:rRoster})[state.tab]();
@@ -252,11 +274,12 @@ async function rBooks(){
   $('#upBtn').onclick=()=>$('#upFile').click();
   $('#upFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)handleUpload(f)};
   if(draft)showDraft();
+  if(cache['owner/banks'])loadBanks(cache['owner/banks']);
   loadBanks();
 }
-async function loadBanks(){
+async function loadBanks(pre){
   try{
-    const r=await api('owner/banks');bankCache.list=r.banks;
+    const r=pre||await api('owner/banks');if(!$('#bankList'))return;bankCache.list=r.banks;
     $('#bankList').innerHTML=r.banks.length?r.banks.map(b=>`<div class="bkrow"><div class="bkn"><b>${esc(b.name)}</b><div class="mut" style="font-size:13px;margin-top:4px">${b.mcq} MCQ · ${b.written} written${b.withImages?' · '+b.withImages+' with pictures':''} · ${b.tests} paper${b.tests==1?'':'s'}</div></div><div class="bka"><button class="btn pri sm" data-mk="${b.id}">Make paper</button> <button class="btn sm danger" data-delb="${b.id}">Delete</button></div></div>`).join(''):'<div class="empty"><b>No books yet</b>Upload your first question book above.</div>';
     document.querySelectorAll('[data-mk]').forEach(b=>b.onclick=()=>{testForm(+b.dataset.mk,'#bankView');const v=$('#bankView');if(v)v.scrollIntoView({behavior:'smooth'})});
     document.querySelectorAll('[data-delb]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this book and all its questions?'))return;try{await api('owner/banks/'+b.dataset.delb,{method:'DELETE'});$('#bankView').innerHTML='';loadBanks();toast('Book deleted')}catch(e){toast(e.message)}});
@@ -333,9 +356,9 @@ async function rTests(){
    <div class="mut">Choose question numbers from an uploaded book to make a paper with its answer key. Press <b>Release code</b> when you want students to start — the code shows on every student's page at once.</div></div>
    <div id="tform"></div><div id="tlist" style="margin-top:16px">Loading…</div>`;
   $('#newT').onclick=()=>testForm();
-  const draw=async()=>{
+  const draw=async(pre)=>{
    try{
-    const r=await api('owner/tests');if(!$('#tlist'))return;
+    const r=pre||await api('owner/tests');if(!$('#tlist'))return;
     $('#tlist').innerHTML=r.tests.length?r.tests.map(t=>`<div class="card tcard">
       <div class="trow"><div style="flex:1;min-width:200px"><h3 style="margin:0">${esc(t.title)} ${statusPill(t.status)}</h3><div class="mut">${esc(t.description||'')}</div>
         <div class="tmeta">${t.durationMin} min · ${t.questionCount} questions · ${esc(t.bank)}</div>
@@ -355,6 +378,7 @@ async function rTests(){
     document.querySelectorAll('[data-delt]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this paper and all student results for it?'))return;try{await api('owner/tests/'+b.dataset.delt,{method:'DELETE'});toast('Deleted');draw()}catch(e){toast(e.message)}});
    }catch(e){if(!e.silent)$('#tlist').innerHTML='<div class="und err">'+esc(e.message)+'</div>'}
   };
+  if(cache['owner/tests'])draw(cache['owner/tests']);
   await draw();
   resTimer=setInterval(()=>{if(state.tab==='tests'&&!state.testView&&!document.querySelector('.modal-bg'))draw();else clearInterval(resTimer)},10000);
 }
@@ -400,10 +424,11 @@ async function testForm(fixedBank,boxSel){
 }
 async function rRoster(){
   $('#app').innerHTML='<div class="card"><div class="tabhead"><h2>Students</h2></div><div class="mut">Students appear here when they log in on the student page. Marks show after they submit a paper.</div><div id="ros" style="margin-top:12px">Loading…</div></div>';
-  try{
-    const r=await api('owner/roster');if(!$('#ros'))return;
+  const paintR=r=>{if(!$('#ros'))return;
     $('#ros').innerHTML=r.students.length?`<table><tr><th>Student</th><th>Phone</th><th>Papers & marks</th></tr>${r.students.map(s=>`<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.phone)}</td><td>${s.results.length?'<div class="chips">'+s.results.map(x=>`<span class="chip" title="${esc(x.title)}">${esc(x.title.slice(0,24))}: ${x.obtained}/${x.totalMarks}${x.graded?'':'*'}</span>`).join('')+'</div>':'<span class="mut">—</span>'}</td></tr>`).join('')}</table>`:'<div class="empty"><b>No students yet</b>They show up here after logging in on the student page.</div>';
-  }catch(e){if(!e.silent)$('#ros').innerHTML='<div class="und err">'+esc(e.message)+'</div>'}
+  };
+  if(cache['owner/roster'])paintR(cache['owner/roster']);
+  try{paintR(await api('owner/roster'))}catch(e){if(!e.silent&&$('#ros'))$('#ros').innerHTML='<div class="und err">'+esc(e.message)+'</div>'}
 }
 let resTimer=null;
 async function rTestResults(id){
@@ -518,26 +543,33 @@ function examTick(){
   if(l<=0)submitExam(true);
 }
 function drawExam(){
+  document.body.classList.add('inexam');
   const x=exam,p=x.p,qs=p.questions;
   $('#app').innerHTML=`<div class="xbar"><div class="xtitle">${esc(p.title)}</div><div class="xtime"><small>Time left</small><b id="xtimer">${clock(examLeft())}</b></div><button class="btn pri" id="xsub">Submit</button></div>
    <div class="xwrap"><div class="card xq" id="qarea"></div><div class="card xpal"><div class="mut" style="font-size:12px;margin-bottom:8px">Questions — <span class="dot ans"></span>answered <span class="dot"></span>not yet</div><div id="pal" class="pal"></div><div class="mut" style="font-size:12px;margin-top:10px" id="savest">Answers save automatically</div></div></div>`;
   $('#xsub').onclick=()=>{const un=qs.filter(q=>!x.answers[q.id]).length;if(confirm(un?'You have '+un+' unanswered question'+(un>1?'s':'')+'. Submit anyway?':'Submit your exam now?'))submitExam(false)};
   drawQ();
 }
-function palette(){const x=exam;$('#pal').innerHTML=x.p.questions.map((q,i)=>`<button class="pb ${x.answers[q.id]?'ans':''} ${i===x.idx?'cur':''}" data-go="${i}">${i+1}</button>`).join('');document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{exam.idx=+b.dataset.go;drawQ()})}
-function drawQ(){
+function palette(){const x=exam;$('#pal').innerHTML=x.p.questions.map((q,i)=>`<button class="pb ${x.answers[q.id]?'ans':''} ${i===x.idx?'cur':''}" data-go="${i}">${i+1}</button>`).join('');document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{exam.idx=+b.dataset.go;drawQ(true)})}
+function drawQ(nav){
   const x=exam,qs=x.p.questions,q=qs[x.idx],a=x.answers[q.id]||'';
   $('#qarea').innerHTML=`<div class="qh"><b>Question ${x.idx+1} of ${qs.length}</b><span class="pill ${q.kind==='mcq'?'ok':'warn'}">${q.kind==='mcq'?'Choose one':'Write your answer'} · ${q.marks} mark${q.marks>1?'s':''}</span></div>
    <div class="qt big">${esc(q.text)}</div>${(q.images||[]).map(i=>`<img class="qimg" src="${i}" alt="">`).join('')}
    ${q.kind==='mcq'?Object.keys(q.options||{}).map(k=>`<button class="opt ${a===k?'sel':''}" data-o="${k}"><span class="ol">${k.toUpperCase()}</span><span>${esc(q.options[k])}</span></button>`).join(''):`<textarea id="wans" class="wans" placeholder="Type your answer here…">${esc(a)}</textarea>`}
    <div class="xnav"><button class="btn" id="pv" ${x.idx===0?'disabled':''}>← Previous</button>${a&&q.kind==='mcq'?'<button class="btn ghost" id="clr">Clear answer</button>':''}<button class="btn pri" id="nx" ${x.idx===qs.length-1?'disabled':''}>Next →</button></div>`;
-  document.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{x.answers[q.id]=b.dataset.o;changed();drawQ()});
-  const w=$('#wans');if(w)w.oninput=()=>{x.answers[q.id]=w.value;if(!w.value)delete x.answers[q.id];changed(true)};
-  $('#pv').onclick=()=>{x.idx--;drawQ()};$('#nx').onclick=()=>{x.idx++;drawQ()};
-  const c=$('#clr');if(c)c.onclick=()=>{delete x.answers[q.id];changed();drawQ()};
+  const opts=[...document.querySelectorAll('[data-o]')];
+  const clearAns=()=>{delete x.answers[q.id];opts.forEach(o=>o.classList.remove('sel'));const c=$('#clr');if(c)c.remove();palBtn(x.idx);changed()};
+  opts.forEach(b=>b.onclick=()=>{x.answers[q.id]=b.dataset.o;opts.forEach(o=>o.classList.toggle('sel',o===b));
+    if(!$('#clr')){const c=document.createElement('button');c.className='btn ghost';c.id='clr';c.textContent='Clear answer';c.onclick=clearAns;$('#nx').before(c)}
+    palBtn(x.idx);changed()});
+  const w=$('#wans');if(w)w.oninput=()=>{x.answers[q.id]=w.value;if(!w.value)delete x.answers[q.id];palBtn(x.idx);changed()};
+  $('#pv').onclick=()=>{x.idx--;drawQ(true)};$('#nx').onclick=()=>{x.idx++;drawQ(true)};
+  const c=$('#clr');if(c)c.onclick=clearAns;
   palette();
+  if(nav){const r=$('#qarea').getBoundingClientRect();if(r.top<80||r.top>window.innerHeight*0.6)window.scrollBy(0,r.top-90)}
 }
-function changed(onlyPal){const x=exam;x.dirty=true;clearTimeout(x.saveT);x.saveT=setTimeout(saveNow,700);if(onlyPal)palette();const s=$('#savest');if(s)s.textContent='Saving…'}
+function palBtn(i){const x=exam,b=document.querySelector('[data-go="'+i+'"]');if(b)b.classList.toggle('ans',!!x.answers[x.p.questions[i].id])}
+function changed(){const x=exam;x.dirty=true;clearTimeout(x.saveT);x.saveT=setTimeout(saveNow,700);const s=$('#savest');if(s)s.textContent='Saving…'}
 async function saveNow(){
   const x=exam;if(!x||x.done)return;x.dirty=false;
   try{await api('student/save',{method:'POST',body:{testId:x.p.testId,answers:x.answers}});const s=$('#savest');if(s)s.textContent='All answers saved ✓'}
@@ -554,7 +586,7 @@ async function submitExam(auto){
 
 /* ---------- Student: result ---------- */
 function showResult(r,justNow){
-  clearTimers();
+  clearTimers();document.body.classList.remove('inexam');
   const pct=r.totalMarks?Math.round(r.obtained/r.totalMarks*100):0;
   $('#app').innerHTML=`<div class="resbox card"><div class="mut">${justNow?(r.auto?'Time was up — your exam was submitted automatically':'Exam submitted'):'Result'}</div><h2 style="margin:4px 0 14px">${esc(r.title)}</h2>
    <div class="bigscore"><div class="ring" style="--p:${pct}"><b>${r.obtained}<small>/${r.totalMarks}</small></b></div>
