@@ -354,7 +354,7 @@ async function rTests(){
       <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
         ${t.status==='draft'?`<button class="btn pri sm" data-rel="${t.id}">Release code</button>`:''}
         ${t.status==='live'?`<button class="btn sm danger" data-stop="${t.id}">Stop exam now</button>`:''}
-        ${t.status!=='draft'?`<button class="btn ${t.status==='live'?'':'pri '}sm" data-res="${t.id}">Results & marking</button>`:''}
+        ${t.status!=='draft'?`<button class="btn ${t.status==='live'?'':'pri '}sm" data-res="${t.id}">Results</button>`:''}
         <button class="btn sm" data-print="${t.id}">Paper</button><button class="btn sm" data-key="${t.id}">Answer key</button>
         ${t.status!=='live'?`<button class="btn sm danger" data-delt="${t.id}">Delete</button>`:''}</div></div>`).join(''):'<div class="empty"><b>No papers yet</b>Upload a book, then make your first paper.</div>';
     document.querySelectorAll('[data-res]').forEach(b=>b.onclick=()=>{state.testView=+b.dataset.res;rTests()});
@@ -412,7 +412,7 @@ async function rRoster(){
   $('#app').innerHTML='<div class="card"><div class="tabhead"><h2>Students</h2></div><div class="mut">Students appear here when they log in on the student page. Marks show after they submit a paper.</div><div id="ros" style="margin-top:12px">Loading…</div></div>';
   try{
     const r=await api('owner/roster');if(!$('#ros'))return;
-    $('#ros').innerHTML=r.students.length?`<table><tr><th>Student</th><th>Phone</th><th>Papers & marks</th></tr>${r.students.map(s=>`<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.phone)}</td><td>${s.results.length?'<div class="chips">'+s.results.map(x=>`<span class="chip" title="${esc(x.title)}">${esc(x.title.slice(0,24))}: ${x.obtained}/${x.totalMarks}${x.graded?'':'*'}</span>`).join('')+'</div>':'<span class="mut">—</span>'}</td></tr>`).join('')}</table><div class="mut" style="font-size:12px;margin-top:8px">* written answers not marked yet</div>`:'<div class="empty"><b>No students yet</b>They show up here after logging in on the student page.</div>';
+    $('#ros').innerHTML=r.students.length?`<table><tr><th>Student</th><th>Phone</th><th>Papers & marks</th></tr>${r.students.map(s=>`<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.phone)}</td><td>${s.results.length?'<div class="chips">'+s.results.map(x=>`<span class="chip" title="${esc(x.title)}">${esc(x.title.slice(0,24))}: ${x.obtained}/${x.totalMarks}${x.graded?'':'*'}</span>`).join('')+'</div>':'<span class="mut">—</span>'}</td></tr>`).join('')}</table>`:'<div class="empty"><b>No students yet</b>They show up here after logging in on the student page.</div>';
   }catch(e){if(!e.silent)$('#ros').innerHTML='<div class="und err">'+esc(e.message)+'</div>'}
 }
 let resTimer=null;
@@ -432,10 +432,10 @@ async function rTestResults(id){
       ${rows.map(x=>`<tr><td><b>${esc(x.name)}</b><div class="mut" style="font-size:12px">${esc(x.phone)}</div></td>
         <td>${x.state==='submitted'?'<span class="pill ok">Submitted'+(x.auto?' (time up)':'')+'</span>':x.state==='in_progress'?'<span class="pill warn">Writing…</span>':'<span class="pill mut">Not started</span>'}</td>
         <td class="r">${x.state==='submitted'?x.mcqScore+'/'+x.mcqTotal:'–'}</td>
-        ${hasW?`<td class="r">${x.state==='submitted'?(x.graded?x.writtenScore:'<span class="pill bad">to mark</span>'):'–'}</td>`:''}
-        <td class="r">${x.state==='submitted'?'<b>'+x.obtained+'/'+x.totalMarks+'</b> · '+pc(x)+(hasW&&!x.graded?' <span class="mut">(so far)</span>':''):'–'}</td>
+        ${hasW?`<td class="r">${x.state==='submitted'?(x.graded?x.writtenScore:'–'):'–'}</td>`:''}
+        <td class="r">${x.state==='submitted'?'<b>'+x.obtained+'/'+x.totalMarks+'</b> · '+pc(x):'–'}</td>
         <td>${x.submittedAt?ftime(x.submittedAt):''}</td>
-        <td class="r">${x.state==='submitted'&&hasW?`<button class="btn sm" data-g="${x.studentId}">Mark written</button>`:''}</td></tr>`).join('')}</table></div>`;
+        <td class="r">${x.state==='submitted'&&hasW?`<button class="btn sm" data-g="${x.studentId}">Adjust written marks</button>`:''}</td></tr>`).join('')}</table></div>`;
     $('#bk').onclick=()=>{clearInterval(resTimer);state.testView=null;rTests()};$('#rf').onclick=draw;
     $('#csv').onclick=()=>{const L=[['Student','Phone','Status','MCQ score','MCQ total','Written marks','Total obtained','Total marks','Submitted at','Auto-submitted']];
       rows.forEach(x=>L.push([x.name,x.phone,x.state,x.mcqScore??'',x.mcqTotal??'',x.state==='submitted'?(x.graded?x.writtenScore:'pending'):'',x.obtained??'',x.totalMarks??'',x.submittedAt?new Date(x.submittedAt).toLocaleString('en-IN'):'',x.auto?'yes':'']));
@@ -481,7 +481,7 @@ function drawHome(){
     ${t.attempt==='inprogress'?'':`<div class="startrow"><input class="codein" id="codein" data-t="${t.id}" placeholder="Enter code" maxlength="10" autocapitalize="characters" autocomplete="off" value="${esc(keep)}"><button class="btn pri big" data-start="${t.id}">Start exam</button></div>
     <div class="mut" style="font-size:12px;margin-top:6px">Once you start, the timer runs until ${ftime(t.end)}. When time ends your answers are submitted automatically.</div>`}</div>`).join('')}
   ${done.length?'<h4>Completed</h4>'+done.map(t=>`<div class="card"><div class="trow"><div style="flex:1"><h3>${esc(t.title)}</h3><div class="tmeta">${fdt(t.start)} · ${t.questionCount} questions</div></div>
-    ${t.attempt==='submitted'?`<div class="score"><b>${t.obtained}/${t.totalMarks}</b><small>${t.graded?'final score':'MCQ score · written pending'}</small></div><div style="align-self:center"><button class="btn sm" data-result="${t.id}">View result</button></div>`:'<span class="pill mut" style="align-self:center">Not attended</span>'}</div></div>`).join(''):''}
+    ${t.attempt==='submitted'?`<div class="score"><b>${t.obtained}/${t.totalMarks}</b><small>${t.graded?'final score':'final score'}</small></div><div style="align-self:center"><button class="btn sm" data-result="${t.id}">View result</button></div>`:'<span class="pill mut" style="align-self:center">Not attended</span>'}</div></div>`).join(''):''}
   ${!live.length?'<div class="card waitcard"><div class="ring2"></div><b>Waiting for the exam code</b><span class="mut">Stay on this page. When your sir releases the code it will appear here by itself.</span></div>':''}`;
   document.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>startExam(+b.dataset.start));
   document.querySelectorAll('[data-resume]').forEach(b=>b.onclick=()=>resumeExam(+b.dataset.resume));
@@ -568,8 +568,8 @@ function showResult(r,justNow){
   const pct=r.totalMarks?Math.round(r.obtained/r.totalMarks*100):0;
   $('#app').innerHTML=`<div class="resbox card"><div class="mut">${justNow?(r.auto?'Time was up — your exam was submitted automatically':'Exam submitted'):'Result'}</div><h2 style="margin:4px 0 14px">${esc(r.title)}</h2>
    <div class="bigscore"><div class="ring" style="--p:${pct}"><b>${r.obtained}<small>/${r.totalMarks}</small></b></div>
-   <div><div class="sc1">MCQ score: <b>${r.mcqScore}/${r.mcqTotal}</b></div>${r.writtenCount?`<div class="sc1">Written (${r.writtenCount} question${r.writtenCount>1?'s':''}): ${r.graded?'<b>'+r.writtenScore+'</b> marks':'<span class="pill warn">being marked by your sir</span>'}</div>`:''}
-   <div class="sc1">Percentage${r.writtenCount&&!r.graded?' so far':''}: <b>${pct}%</b></div></div></div>
+   <div><div class="sc1">MCQ score: <b>${r.mcqScore}/${r.mcqTotal}</b></div>${r.writtenCount?`<div class="sc1">Written (${r.writtenCount} question${r.writtenCount>1?'s':''}): <b>${r.writtenScore}</b> marks</div>`:''}
+   <div class="sc1">Percentage: <b>${pct}%</b></div></div></div>
    <button class="btn pri" id="back">← Back to my tests</button></div>`;
   $('#back').onclick=()=>{home=null;render()};
 }
