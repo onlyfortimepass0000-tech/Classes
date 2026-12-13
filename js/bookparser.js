@@ -186,15 +186,24 @@
     }
 
     /* ---- answer key ---- */
-    const byN = {}; questions.forEach(q => (byN[q.num] = q));
+    const byN = {}; questions.forEach(q => (byN[q.num] = q)); const keyNotes = [];
     for (const e of keyEntries) {
       const q = byN[e.n]; if (!q) continue;
       const maxEnd = rightEdge;
       const txt = clean(joinLines(e.lines, maxEnd));
       if (q.kind === 'mcq') {
-        const m = txt.match(/^\(?\s*([a-dA-D])\s*\)?(?:[\s.:\-]+(.*))?$/s);
-        if (m) { q.answer = m[1].toLowerCase(); q.answerText = (m[2] || '').trim(); }
+        const m = txt.match(/^\(?\s*([a-dA-D])\s*\)?(?:[\s.:]+(.*))?$/s);
+        if (m) { q.answer = m[1].toLowerCase(); q.answerText = (m[2] || '').trim().replace(/^[-\u2013\u2014]\s+/, ''); }
         else q.answerText = txt;
+        // cross-check: the key prints the answer's wording next to its letter — they must agree
+        if (q.answer && q.answerText && q.options) {
+          const nm = x => String(x || '').toLowerCase().replace(/[^a-z0-9.\-]/g, '');
+          const sim = (a, b) => { a = nm(a); b = nm(b); if (!a || !b) return 0; if (a === b) return 1; const A = new Set(a.match(/.{1,2}/g)), B = new Set(b.match(/.{1,2}/g)); let h = 0; A.forEach(t => { if (B.has(t)) h++; }); return h / Math.max(A.size, B.size); };
+          let best = '', bs = 0; Object.keys(q.options).forEach(k => { const v = sim(q.answerText, q.options[k]); if (v > bs) { bs = v; best = k; } });
+          const mine = q.options[q.answer] ? sim(q.answerText, q.options[q.answer]) : 0;
+          if (best && best !== q.answer && bs >= 0.85 && mine < 0.6) { keyNotes.push('Q' + q.num + ': the key says (' + q.answer + ') but its own wording "' + q.answerText.slice(0, 40) + '" is option (' + best + ') — I used (' + best + ').'); q.answer = best; }
+          else if (mine < 0.45 && bs < 0.85) keyNotes.push('Q' + q.num + ': the key says (' + q.answer + ') but its wording does not match that option — please confirm the right answer.');
+        }
       } else q.answerText = txt;
     }
 
@@ -220,7 +229,7 @@
 
     /* ---- report ---- */
     const mcq = questions.filter(q => q.kind === 'mcq'), wr = questions.filter(q => q.kind === 'written');
-    const issues = [];
+    const issues = keyNotes.slice();
     questions.forEach(q => {
       if (!q.text) issues.push('Q' + q.num + ': question text is empty.');
       if (q.kind === 'mcq') {
