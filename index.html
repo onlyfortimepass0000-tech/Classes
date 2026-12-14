@@ -318,9 +318,12 @@ async function handleUpload(file){
     prog('Finding questions and answers…');
     const res=BookParser.parse(pages);
     const picPg=pages.filter(p=>p.scanImg).length,picNums=picPg>=Math.max(1,0.3*pages.length)?pages.filter(p=>p.scanImg).map(p=>p.num):[];
-    if(picNums.length&&res.questions.length){
+    const noAns=res.questions.filter(q=>q.kind==='mcq'&&!q.answer);
+    if(res.questions.length&&(picNums.length||noAns.length)){
+      // scanned pages, or a normal PDF where some answers are only shown by colour (e.g. the right option printed in red)
       if(!window.BookScan)await loadScript('js/scan.js');
-      await BookScan.pixelPass(doc,res,picNums,m=>prog(m),pages);
+      const nums=picNums.length?picNums:pages.map(p=>p.num);
+      await BookScan.pixelPass(doc,res,nums,m=>prog(m),pages,picNums.length?null:(q=>!q.answer));
       BookParser.applyPixel(res);BookParser.finalize(res);
     }
     res.report.ocr=ocrNums.length;
