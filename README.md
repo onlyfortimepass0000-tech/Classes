@@ -1,4 +1,4 @@
-# I-Tech Educate — *Pioneering in Excellence*
+# I-Tech Educare — *Pioneering in Excellence*
 
 Online tests for tuition classes.
 
