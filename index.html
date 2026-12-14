@@ -307,21 +307,39 @@ async function handleUpload(file){
     await loadScript('js/bookparser.js');
     const doc=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
     const pages=await BookParser.extractPages(pdfjsLib,doc,(i,n)=>prog('Reading page '+i+' of '+n+'…'));
+    // scanned / photographed pages: read them with OCR, then look at the pictures for ticks, underlines, circles, highlights
+    let ocrNums=[];
+    const imgPg=pages.filter(p=>p.scanImg&&p.items.reduce((a,i)=>a+(i.str||'').trim().length,0)<40).length;
+    if(imgPg&&imgPg>=Math.max(1,0.3*pages.length)){
+      prog('Scanned pages found — getting the reader ready…');
+      await loadScript('js/scan.js');
+      ocrNums=await BookScan.ocrPages(doc,pages,m=>prog(m));
+    }
     prog('Finding questions and answers…');
     const res=BookParser.parse(pages);
+    const picPg=pages.filter(p=>p.scanImg).length,picNums=picPg>=Math.max(1,0.3*pages.length)?pages.filter(p=>p.scanImg).map(p=>p.num):[];
+    if(picNums.length&&res.questions.length){
+      if(!window.BookScan)await loadScript('js/scan.js');
+      await BookScan.pixelPass(doc,res,picNums,m=>prog(m),pages);
+      BookParser.applyPixel(res);BookParser.finalize(res);
+    }
+    res.report.ocr=ocrNums.length;
     await attachImages(doc,res.questions,(i,n)=>prog('Capturing pictures ('+i+'/'+n+')…'));
     draft={name:file.name.replace(/\.pdf$/i,'').replace(/[_-]+/g,' '),questions:res.questions,report:res.report};
     showDraft();
   }catch(e){box.innerHTML=`<div class="und err" style="margin-top:16px"><b>Could not read this file.</b> ${esc(e.message||'')}<br>Please check that it is a normal PDF (not password-protected).</div>`}
 }
-function reportHTML(r){
-  if(r.scanned)return `<div class="und err"><b>I can't read the questions in this PDF.</b> It looks like scanned photos with no selectable text. Please upload a text-based PDF (one where you can select and copy the words), or ask for a better copy of the book.</div>`;
-  if(!r.total)return `<div class="und err"><b>I couldn't find any numbered questions.</b> Questions should start like “1.” or “1)” and the answer key should be headed “Answer Key”. Please check the PDF or tell Claude what format this book uses.</div>`;
+function reportHTML(r,qs){
+  if(r.scanned)return `<div class="und err"><b>I can't read the questions in this PDF.</b> The pages look like pictures and the reader could not find any text in them. Please try a clearer scan (straight, well lit), or a text-based PDF.</div>`;
+  if(!r.total)return `<div class="und err"><b>I couldn't find any numbered questions.</b> Questions should start like “1.” or “1)”. For a scanned book, make sure the pages are straight and readable. If the format is unusual, tell Claude about this book and I'll adjust the reader.</div>`;
+  const how=[];if(r.fromKey)how.push(r.fromKey+' from the answer key');if(r.fromMark)how.push(r.fromMark+' from the marked option (highlight / tick / underline / circle)');
   const li=[`<b>${r.total}</b> questions found: <b>${r.mcq}</b> multiple-choice, <b>${r.written}</b> written`,
-    `Answers matched: <b>${r.mcqWithAnswer}/${r.mcq}</b> MCQ answers, <b>${r.writtenWithAnswer}/${r.written}</b> written model answers`,
+    `Answers matched: <b>${r.mcqWithAnswer}/${r.mcq}</b> MCQ answers${how.length?' ('+how.join(', ')+')':''}${r.written?`, <b>${r.writtenWithAnswer}/${r.written}</b> written model answers`:''}`,
+    r.ocr?`<b>${r.ocr}</b> scanned page${r.ocr==1?'':'s'} read by the scan reader — it can slip on small print, code and symbols, so glance through the questions after saving`:null,
     r.withImages?`<b>${r.withImages}</b> questions have pictures — captured`:null].filter(Boolean);
-  if(r.ok)return `<div class="und ok"><b>I can see all the questions and all the answers.</b><ul>${li.map(x=>'<li>'+x+'</li>').join('')}</ul><div class="mut">Save the book, then use “Make paper” to pick questions.</div></div>`;
-  return `<div class="und err"><b>Some things could not be read — please check before using this book.</b><ul>${li.map(x=>'<li>'+x+'</li>').join('')}</ul><b>Problems:</b><ul>${r.issues.slice(0,25).map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>${r.issues.length>25?'…and '+(r.issues.length-25)+' more.':''}<div>You can fix a wrong MCQ answer in the list below. For anything else, tell Claude about this book's format and I'll adjust the reader.</div></div>`;
+  const picked=r.fromMark&&qs?`<details style="margin-top:8px"><summary class="mut" style="cursor:pointer">See the answers I picked from the marks</summary><div class="mut" style="margin-top:6px;font-size:13px;line-height:1.7">${qs.filter(q=>q.kind==='mcq'&&q.answerSrc==='mark'&&q.answer).map(q=>'Q'+q.num+' → ('+q.answer+') '+esc((q.options[q.answer]||'').slice(0,60))).join('<br>')}</div></details>`:'';
+  if(r.ok)return `<div class="und ok"><b>I can see all the questions and all the answers.</b><ul>${li.map(x=>'<li>'+x+'</li>').join('')}</ul>${picked}<div class="mut">Save the book, then use “Make paper” to pick questions.</div></div>`;
+  return `<div class="und err"><b>Some things could not be read — please check before using this book.</b><ul>${li.map(x=>'<li>'+x+'</li>').join('')}</ul><b>Problems:</b><ul>${r.issues.slice(0,25).map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>${r.issues.length>25?'…and '+(r.issues.length-25)+' more.':''}${picked}<div>You can fix a wrong MCQ answer in the list below. For anything else, tell Claude about this book's format and I'll adjust the reader.</div></div>`;
 }
 function qPreview(q,idx,editable){
   const opts=q.kind==='mcq'?Object.keys(q.options||{}).map(k=>`<div class="po ${q.answer===k?'right':''}"><b>${k.toUpperCase()}.</b> ${esc(q.options[k])}${q.answer===k?' ✓':''}</div>`).join(''):'';
@@ -334,17 +352,17 @@ function previewList(el,qs,editable,onFix){
   el.innerHTML=qs.map((q,i)=>qPreview(q,i,editable)).join('');
   el.querySelectorAll('[data-fix]').forEach(s=>s.onchange=()=>onFix(+s.dataset.fix,s.value));
 }
-const flagged=d=>{const set=new Set();(d.report.issues||[]).forEach(t=>{const m=/^Q(\d+):.*(answer|confirm)/.exec(t);if(m)set.add(+m[1])});return d.questions.map((q,i)=>set.has(q.num)&&q.kind==='mcq'?i:-1).filter(i=>i>=0)};
+const flagged=d=>{const set=new Set();(d.report.issues||[]).forEach(t=>{const m=/^Q(\d+):/.exec(t);if(m)set.add(+m[1])});return d.questions.map((q,i)=>set.has(q.num)&&q.kind==='mcq'?i:-1).filter(i=>i>=0)};
 function showDraft(){
   const d=draft;if(!d)return;
-  $('#upl').innerHTML=`<div class="card" style="margin-top:16px"><h4 style="margin-top:0">Check before saving</h4>${reportHTML(d.report)}
+  $('#upl').innerHTML=`<div class="card" style="margin-top:16px"><h4 style="margin-top:0">Check before saving</h4>${reportHTML(d.report,d.questions)}
    ${d.report.total?`<div class="saverow"><label class="fld" style="flex:1;margin:0">Book name<input id="bkName" value="${esc(d.name)}"></label><button class="btn pri" id="bkSave">Save book</button><button class="btn" id="bkCancel">Discard</button></div>
    ${flagged(d).length?`<h4>Please confirm these answers</h4><div id="draftList" class="plist"></div>`:''}`:'<button class="btn" id="bkCancel">Close</button>'}</div>`;
   if(d.report.total&&$('#draftList'))previewList($('#draftList'),flagged(d).map(i=>d.questions[i]),true,(k,v)=>{const i=flagged(d)[k];d.questions[i].answer=v});
   $('#bkCancel').onclick=()=>{draft=null;$('#upl').innerHTML=''};
   const sv=$('#bkSave');if(sv)sv.onclick=async()=>{
     sv.disabled=true;sv.textContent='Saving…';
-    try{const rep=d.report;await api('owner/banks',{method:'POST',body:{name:$('#bkName').value,questions:d.questions,report:{total:rep.total,mcq:rep.mcq,written:rep.written}}});draft=null;$('#upl').innerHTML='';toast('Book saved ');loadBanks()}
+    try{const rep=d.report;await api('owner/banks',{method:'POST',body:{name:$('#bkName').value,questions:d.questions.map(q=>{const c=Object.assign({},q);['_geo','_glyph','_pix','markCandidates','markVia','markAnswer','keyAnswer','answerSrc'].forEach(k=>delete c[k]);return c}),report:{total:rep.total,mcq:rep.mcq,written:rep.written}}});draft=null;$('#upl').innerHTML='';toast('Book saved ');loadBanks()}
     catch(e){sv.disabled=false;sv.textContent='Save book';toast(e.message.length<160?e.message:'Could not save (file may be too big)')}};
 }
 /* ---------- Tests (owner) ---------- */
