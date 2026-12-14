@@ -6,11 +6,12 @@
   else root.BookParser = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const SKILLS = 'Understanding|Analysis|Analyzing|Analysing|Application|Applying|Recall|Evaluation|Evaluating|Creativity|Creating|Remembering|Knowledge|Comprehension';
+  const TICK_RE = /\s*[\u2713\u2714\u2705\u2611]\s*/;
   const TAG_RE = new RegExp('\\s*\\[\\s*(?:(?:' + SKILLS + ')(?:\\s*(?:&|,|and)\\s*)?)+\\]\\s*$', 'i');
 
   /* ---------- 1. items -> visual lines ---------- */
   function buildLines(items, pageNum) {
-    const its = items.filter(i => i.str && i.str.length).map(i => ({ str: i.str, x: i.x, y: i.y, w: i.w || 0 }));
+    const its = items.filter(i => i.str && i.str.length).map(i => ({ str: i.str, x: i.x, y: i.y, w: i.w || 0, h: i.h || 0 }));
     its.sort((a, b) => b.y - a.y || a.x - b.x);
     const rows = [];
     for (const it of its) {
@@ -43,7 +44,7 @@
         endX = k >= 0 ? row.items[k].x + row.items[k].w : row.items[0].x;
         text = text.slice(0, text.length - m[0].length).replace(/[ \t]+$/, '');
       }
-      lines.push({ page: pageNum, y: row.y, x: row.items[0].x, endX, text, tag });
+      lines.push({ page: pageNum, y: row.y, x: row.items[0].x, endX, text, tag, h: row.items.reduce((m, it) => Math.max(m, it.h || 0), 0) });
     }
     return lines.filter(l => l.text.trim() || l.tag);
   }
@@ -114,10 +115,10 @@
       if (cur && mode === 'q') addSeg(pp.p.num, H + 5, cur); // continuation from previous page
       for (const l of pp.lines) {
         const t = l.text.trim();
-        if (/^answer\s*keys?$/i.test(t) && mode === 'q') { mode = 'key'; keyPageStart = pp.p.num; cur = null; continue; }
+        if (/^answer\s*keys?\W*$/i.test(t) && mode === 'q') { mode = 'key'; keyPageStart = pp.p.num; cur = null; continue; }
         if (mode === 'key') {
           if (/^(s\.?\s*no\.?)?\s*expected\s*answers?$/i.test(t) || /^s\.?\s*no\.?$/i.test(t)) continue;
-          const km = t.match(/^(\d{1,3})\s*[.)]\s+(.*)$/) || t.match(/^(\d{1,3})\s*[.)]$/);
+          const km = t.match(/^(\d{1,3})\s*[.)]\s+(.*)$/) || t.match(/^(\d{1,3})\s*[.)]$/) || t.match(/^(\d{1,3})\s+(\(?[a-dA-D]\)(?:\s.*)?)$/);
           if (km && +km[1] > (keyEntries.length ? keyEntries[keyEntries.length - 1].n : 0) && +km[1] <= lastN) {
             const e = { n: +km[1], lines: [], tag: null };
             if (km[2]) e.lines.push(Object.assign({}, l, { text: km[2] }));
@@ -160,15 +161,18 @@
     for (const b of blocks) {
       const maxEnd = rightEdge;
       const opts = {}, order = [];
+      let glyph = null;
       const stemLines = [];
       let lastOpt = null;
       const isMcqSection = b.section.kind === 'mcq' || b.section.kind === null;
       for (const l of b.lines) {
-        const om = isMcqSection ? l.text.trim().match(/^\(\s*([a-dA-D])\s*\)\s*(.*)$/) : null;
+        const om = isMcqSection ? l.text.trim().match(/^(?:[^\w\(\[\{]{0,3}|[vVxX]\s)\s*[\(\[\{]\s*([a-dA-D])\s*[\)\]\}]\s*(.*)$/) || l.text.trim().match(/^([a-dA-D])\s*[\)\].:]\s+(.*)$/) : null;
         if (om && (order.length === 0 ? om[1].toLowerCase() === 'a' : true)) {
           lastOpt = om[1].toLowerCase(); if (!opts[lastOpt]) order.push(lastOpt);
-          opts[lastOpt] = [Object.assign({}, l, { text: om[2] })];
-        } else if (lastOpt) opts[lastOpt].push(l);
+          let ot = om[2];
+          if (TICK_RE.test(ot)) { (glyph = glyph || {})[lastOpt] = true; ot = ot.replace(TICK_RE, '').trim(); }
+          opts[lastOpt] = [Object.assign({}, l, { text: ot })];
+        } else if (lastOpt) { if (TICK_RE.test(l.text)) { (glyph = glyph || {})[lastOpt] = true; opts[lastOpt].push(Object.assign({}, l, { text: l.text.replace(TICK_RE, '').trim() })); } else opts[lastOpt].push(l); }
         else stemLines.push(l);
       }
       const isMcq = Object.keys(opts).length >= 2 && isMcqSection;
@@ -181,6 +185,7 @@
       if (isMcq) {
         q.options = {}; ['a', 'b', 'c', 'd'].forEach(k => { if (opts[k]) q.options[k] = clean(joinLines(opts[k], maxEnd)); });
       }
+      if (isMcq) { q._geo = {}; order.forEach(k => { q._geo[k] = opts[k].map(l => ({ page: l.page, x: l.x, endX: l.endX, y: l.y, h: l.h })); }); q._glyph = glyph || {}; }
       q._b = b;
       questions.push(q);
     }
@@ -206,6 +211,7 @@
         }
       } else q.answerText = txt;
     }
+    questions.forEach(q => { if (q.kind === 'mcq') q.keyAnswer = q.answer || ''; });
 
     /* ---- images -> questions ---- */
     let imagesInKey = 0, imagesTotal = 0;
@@ -227,33 +233,116 @@
       });
     });
 
-    /* ---- report ---- */
-    const mcq = questions.filter(q => q.kind === 'mcq'), wr = questions.filter(q => q.kind === 'written');
-    const issues = keyNotes.slice();
+    const ctx = { keyFound: keyPageStart !== null, imagesInKey, imagesTotal, warnings: Array.from(new Set(warnings)), keyNotes };
+    questions.forEach(q => delete q._b);
+    const res = { questions, report, _ctx: ctx };
+    digitalMarks(res, pages);
+    finalize(res);
+    return res;
+  }
+
+  /* ---------- marked options (highlight / underline / tick / circle) ---------- */
+  function digitalMarks(res, pages) {
+    const byNum = {}; pages.forEach(p => (byNum[p.num] = p));
+    res.questions.forEach(q => {
+      if (!q._geo) return;
+      const hits = {}, add = (k, t) => ((hits[k] = hits[k] || new Set()).add(t));
+      const keys = Object.keys(q._geo);
+      keys.forEach(k => {
+        if (q._glyph && q._glyph[k]) add(k, 'tick');
+        q._geo[k].forEach(L => {
+          const p = byNum[L.page]; if (!p || !p.marks) return;
+          const h = L.h || 10, top = L.y + 0.85 * h, bot = L.y - 0.25 * h, x0 = L.x, x1 = Math.max(L.endX, L.x + 5);
+          p.marks.forEach(m => {
+            if (m.t === 'hl') {
+              const ix = Math.min(x1, m.x1) - Math.max(x0, m.x0), iy = Math.min(top, m.y1) - Math.max(bot, m.y0);
+              if (ix > 0 && iy > 0 && ix / (x1 - x0) >= 0.5 && iy / (top - bot) >= 0.5) add(k, 'highlight');
+            } else if (m.t === 'ul') {
+              const cy = (m.y0 + m.y1) / 2;
+              if (cy <= L.y + 0.2 * h && cy >= L.y - 0.6 * h) { const ix = Math.min(x1, m.x1) - Math.max(x0, m.x0); if (ix >= 0.5 * (x1 - x0)) add(k, 'underline'); }
+            } else if (m.t === 'ink') {
+              const cy = (m.y0 + m.y1) / 2, mine = Math.abs(cy - (L.y + 0.3 * h));
+              if (m.x1 < x0 - 45 || m.x0 > x1 + 120 || mine > 0.9 * h) return;
+              // belongs to the option whose line is closest
+              let best = null, bd = 1e9;
+              keys.forEach(k2 => q._geo[k2].forEach(L2 => { if (L2.page !== L.page) return; const d = Math.abs(cy - (L2.y + 0.3 * (L2.h || 10))); if (d < bd) { bd = d; best = k2; } }));
+              if (best === k) add(k, 'tick');
+            }
+          });
+        });
+      });
+      ['highlight', 'underline'].forEach(t => { if (keys.length > 1 && keys.every(k => hits[k] && hits[k].has(t))) keys.forEach(k => hits[k].delete(t)); }); // same on every option = background, not a mark
+      const cands = keys.filter(k => hits[k] && hits[k].size);
+      if (cands.length) { q.markCandidates = cands; q.markVia = cands.map(k => Array.from(hits[k]).join('+')).join(','); if (cands.length === 1) q.markAnswer = cands[0]; }
+    });
+  }
+  // pixel evidence from a scanned page -> which option is marked
+  function decidePixel(pix) {
+    const ks = Object.keys(pix); if (ks.length < 2) return { answer: '', cands: [] };
+    const med = a => { const v = a.slice().sort((x, y) => x - y); return v.length ? v[Math.floor(v.length / 2)] : 0; };
+    const sc = {}, via = {};
+    ks.forEach(k => {
+      const o = pix[k], oth = ks.filter(x => x !== k), mx = f => Math.max.apply(null, oth.map(x => pix[x][f]).concat([0]));
+      const c = [
+        ['highlight', o.hl >= 0.22 && o.hl >= mx('hl') + 0.15 ? o.hl / 0.22 : 0],
+        ['underline', o.ul >= 0.4 && o.ul >= mx('ul') + 0.25 ? 1 + (o.ul - 0.4) : 0],
+        ['tick', o.ink >= 0.12 && o.ink >= 2 * mx('ink') + 0.04 ? o.ink / 0.12 : 0],
+        ['circle', o.lab - med(oth.map(x => pix[x].lab)) >= 0.03 ? (o.lab - med(oth.map(x => pix[x].lab))) / 0.03 : 0]
+      ].sort((a, b) => b[1] - a[1]);
+      sc[k] = c[0][1]; via[k] = c[0][0];
+    });
+    const order = ks.filter(k => sc[k] > 0).sort((a, b) => sc[b] - sc[a]);
+    if (!order.length) return { answer: '', cands: [] };
+    if (order.length === 1 || sc[order[0]] >= 1.6 * sc[order[1]]) return { answer: order[0], cands: [order[0]], via: via[order[0]] };
+    return { answer: '', cands: order.slice(0, 3), via: '' };
+  }
+  function applyPixel(res) {
+    res.questions.forEach(q => {
+      if (!q._pix) return;
+      const d = decidePixel(q._pix);
+      if (d.cands.length) { q.markCandidates = d.cands; q.markVia = d.via || ''; q.markAnswer = d.answer || ''; } else { q.markCandidates = []; q.markAnswer = ''; }
+    });
+  }
+
+  /* ---------- decide each answer (key and/or marked option) and build the report ---------- */
+  function finalize(res) {
+    const questions = res.questions, report = res.report, ctx = res._ctx;
+    const issues = ctx.keyNotes.slice();
+    let fromKey = 0, fromMark = 0;
     questions.forEach(q => {
       if (!q.text) issues.push('Q' + q.num + ': question text is empty.');
       if (q.kind === 'mcq') {
-        const n = Object.keys(q.options).length;
+        const n = Object.keys(q.options).length, key = q.keyAnswer || '', mk = q.markAnswer || '';
         if (n < 4) issues.push('Q' + q.num + ': only ' + n + ' options found.');
-        if (!q.answer) issues.push('Q' + q.num + ': no answer found in the key.');
-        else if (!q.options[q.answer]) issues.push('Q' + q.num + ': answer (' + q.answer + ') is not one of the options.');
+        let ans = '', src = '';
+        if (mk && key) {
+          ans = mk; src = 'mark';
+          if (mk !== key) issues.push('Q' + q.num + ': the answer key says (' + key + ') but the marked option is (' + mk + ') — please confirm the right answer.');
+        } else if (mk) { ans = mk; src = 'mark'; }
+        else if (key) { ans = key; src = 'key'; }
+        else if (q.markCandidates && q.markCandidates.length > 1) issues.push('Q' + q.num + ': I could not tell which option is marked (' + q.markCandidates.join(' or ') + ') — please confirm the right answer.');
+        else issues.push('Q' + q.num + ': no answer found (no key entry and no marked option) — please confirm the right answer.');
+        q.answer = ans; q.answerSrc = src;
+        if (src === 'key') fromKey++; else if (src === 'mark') fromMark++;
+        if (ans && !q.options[ans]) issues.push('Q' + q.num + ': answer (' + ans + ') is not one of the options — please confirm the right answer.');
       } else if (!q.answerText) issues.push('Q' + q.num + ': no model answer found in the key.');
     });
     const nums = questions.map(q => q.num), mx = nums.length ? Math.max.apply(null, nums) : 0, missing = [];
     for (let i = 1; i <= mx; i++) if (!nums.includes(i)) missing.push(i);
     if (missing.length) issues.push('Question numbers not found: ' + missing.join(', ') + '.');
     const dup = nums.filter((n, i) => nums.indexOf(n) !== i); if (dup.length) issues.push('Repeated question numbers: ' + dup.join(', ') + '.');
-    if (imagesInKey) issues.push(imagesInKey + ' picture(s) inside the answer-key pages were not captured.');
+    if (ctx.imagesInKey) issues.push(ctx.imagesInKey + ' picture(s) inside the answer-key pages were not captured.');
+    const mcq = questions.filter(q => q.kind === 'mcq'), wr = questions.filter(q => q.kind === 'written');
     Object.assign(report, {
       total: questions.length, mcq: mcq.length, written: wr.length,
       mcqWithAnswer: mcq.filter(q => q.answer && q.options[q.answer]).length,
       writtenWithAnswer: wr.filter(q => q.answerText).length,
-      withImages: questions.filter(q => q.images.length).length, imagesTotal, imagesInKey,
-      missing, issues, warnings: Array.from(new Set(warnings)), keyFound: keyPageStart !== null
+      fromKey, fromMark,
+      withImages: questions.filter(q => q.images.length).length, imagesTotal: ctx.imagesTotal, imagesInKey: ctx.imagesInKey,
+      missing, issues, warnings: ctx.warnings, keyFound: ctx.keyFound
     });
-    report.ok = !report.scanned && questions.length > 0 && !issues.length && report.keyFound;
-    questions.forEach(q => delete q._b);
-    return { questions, report };
+    report.ok = !report.scanned && questions.length > 0 && !issues.length && (report.keyFound || (mcq.length > 0 && report.mcqWithAnswer === mcq.length));
+    return res;
   }
 
   /* "1-30, 45, 47-50" -> [1..30,45,47..50]; returns {nums, bad} */
@@ -267,6 +356,7 @@
     return { nums: Array.from(new Set(nums)).sort((a, b) => a - b), bad };
   }
   /* read a pdf.js document into the page structure that parse() needs */
+  const bbox = ps => ({ x0: Math.min.apply(null, ps.map(p => p[0])), x1: Math.max.apply(null, ps.map(p => p[0])), y0: Math.min.apply(null, ps.map(p => p[1])), y1: Math.max.apply(null, ps.map(p => p[1])) });
   const mul = (m, n) => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3], m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]];
   async function extractPages(pdfjs, doc, progress) {
     const O = pdfjs.OPS, pages = [];
@@ -275,9 +365,39 @@
       if (progress) progress(i, doc.numPages);
       const page = await doc.getPage(i), vp = page.getViewport({ scale: 1 });
       const tc = await page.getTextContent();
-      const items = tc.items.filter(it => it.str !== undefined).map(it => ({ str: it.str, x: it.transform[4], y: it.transform[5], w: it.width }));
+      const items = tc.items.filter(it => it.str !== undefined).map(it => ({ str: it.str, x: it.transform[4], y: it.transform[5], w: it.width, h: it.height || Math.abs(it.transform[3]) || 0 }));
       const ops = await page.getOperatorList();
-      const images = []; let ctm = [1, 0, 0, 1, 0, 0]; const stack = [];
+      const images = [], marks = []; let ctm = [1, 0, 0, 1, 0, 0]; const stack = [];
+      let fillRGB = [0, 0, 0], path = { rects: [], subs: [] };
+      const pt = (x, y) => [ctm[0] * x + ctm[2] * y + ctm[4], ctm[1] * x + ctm[3] * y + ctm[5]];
+      const toRGB = (a, n) => { if (n === 1) return [a[0], a[0], a[0]]; if (n === 4) { const m = Math.max(a[0], a[1], a[2], a[3]) > 1 ? 255 : 1, c = a[0] / m, mg = a[1] / m, y = a[2] / m, k = a[3] / m; return [255 * (1 - c) * (1 - k), 255 * (1 - mg) * (1 - k), 255 * (1 - y) * (1 - k)]; } return [a[0], a[1], a[2]]; };
+      const pageArea = vp.width * vp.height;
+      const addPath = (o, coords) => {
+        let ci = 0, cur = null;
+        o.forEach(op => {
+          if (op === 19) { const x = coords[ci], y = coords[ci + 1], w = coords[ci + 2], h = coords[ci + 3]; ci += 4; const ps = [pt(x, y), pt(x + w, y), pt(x, y + h), pt(x + w, y + h)]; path.rects.push(bbox(ps)); }
+          else if (op === 13) { cur = [pt(coords[ci], coords[ci + 1])]; path.subs.push(cur); ci += 2; }
+          else if (op === 14) { if (!cur) { cur = []; path.subs.push(cur); } cur.push(pt(coords[ci], coords[ci + 1])); ci += 2; }
+          else if (op === 15) { if (cur) { cur.push(pt(coords[ci], coords[ci + 1]), pt(coords[ci + 2], coords[ci + 3]), pt(coords[ci + 4], coords[ci + 5])); } ci += 6; }
+          else if (op === 16 || op === 17) { if (cur) cur.push(pt(coords[ci], coords[ci + 1]), pt(coords[ci + 2], coords[ci + 3])); ci += 4; }
+        });
+      };
+      const paintFill = () => {
+        const c = fillRGB, white = Math.min(c[0], c[1], c[2]) >= 240, dark = (c[0] + c[1] + c[2]) / 3 < 70;
+        path.rects.forEach(r => {
+          const w = r.x1 - r.x0, h = r.y1 - r.y0; if (w < 3 || h <= 0) return;
+          if (h <= 2.6) { if (!white) marks.push({ t: 'ul', x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1 }); }
+          else if (!white && !dark && w * h < pageArea * 0.4 && h < 70) marks.push({ t: 'hl', x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1 });
+        });
+      };
+      const paintStroke = () => {
+        path.subs.forEach(sub => {
+          if (sub.length < 2) return; const r = bbox(sub), w = r.x1 - r.x0, h = r.y1 - r.y0;
+          if (w > 200 || h > 200) return;
+          if (h <= 2.6 && w >= 8) marks.push({ t: 'ul', x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1 });
+          else if (Math.max(w, h) >= 4 && Math.max(w, h) <= 90 && Math.min(w, h) > 0.8) marks.push({ t: 'ink', x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1 });
+        });
+      };
       for (let k = 0; k < ops.fnArray.length; k++) {
         const fn = ops.fnArray[k], a = ops.argsArray[k];
         if (fn === O.save) stack.push(ctm.slice());
@@ -285,15 +405,33 @@
         else if (fn === O.transform) ctm = mul(a, ctm);
         else if (fn === O.paintFormXObjectBegin) { stack.push(ctm.slice()); if (a && a[0]) ctm = mul(a[0], ctm); }
         else if (fn === O.paintFormXObjectEnd) { if (stack.length) ctm = stack.pop(); }
+        else if (fn === O.setFillRGBColor) fillRGB = toRGB(a, 3);
+        else if (fn === O.setFillGray) fillRGB = toRGB(a, 1);
+        else if (fn === O.setFillCMYKColor) fillRGB = toRGB(a, 4);
+        else if (fn === O.constructPath) addPath(a[0], a[1]);
+        else if (fn === O.fill || fn === O.eoFill) { paintFill(); path = { rects: [], subs: [] }; }
+        else if (fn === O.stroke || fn === O.closeStroke) { paintStroke(); path = { rects: [], subs: [] }; }
+        else if (fn === O.fillStroke || fn === O.eoFillStroke || fn === O.closeFillStroke || fn === O.closeEOFillStroke) { paintFill(); paintStroke(); path = { rects: [], subs: [] }; }
+        else if (fn === O.endPath) path = { rects: [], subs: [] };
         else if (imgOps.includes(fn)) {
           const xs = [], ys = [];
           [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(([u, v]) => { xs.push(ctm[0] * u + ctm[2] * v + ctm[4]); ys.push(ctm[1] * u + ctm[3] * v + ctm[5]); });
           images.push({ x: Math.min.apply(null, xs), y: Math.min.apply(null, ys), w: Math.max.apply(null, xs) - Math.min.apply(null, xs), h: Math.max.apply(null, ys) - Math.min.apply(null, ys) });
         }
       }
-      pages.push({ num: i, width: vp.width, height: vp.height, items, images });
+      try {
+        const an = await page.getAnnotations();
+        an.forEach(a => {
+          if (!a.rect) return; const r = { x0: Math.min(a.rect[0], a.rect[2]), y0: Math.min(a.rect[1], a.rect[3]), x1: Math.max(a.rect[0], a.rect[2]), y1: Math.max(a.rect[1], a.rect[3]) };
+          const st = a.subtype;
+          if (st === 'Highlight') marks.push(Object.assign({ t: 'hl' }, r));
+          else if (st === 'Underline' || st === 'Squiggly') marks.push({ t: 'ul', x0: r.x0, x1: r.x1, y0: r.y0, y1: r.y0 + 1.5 });
+          else if (['Ink', 'Square', 'Circle', 'Line', 'Polygon', 'PolyLine', 'Stamp', 'FreeText', 'Caret'].includes(st)) marks.push(Object.assign({ t: 'ink' }, r));
+        });
+      } catch (e) { /* annotations are optional */ }
+      pages.push({ num: i, width: vp.width, height: vp.height, items, images, marks, scanImg: images.some(im => im.w * im.h >= 0.4 * vp.width * vp.height) });
     }
     return pages;
   }
-  return { parse, buildLines, parseRange, extractPages, TAG_RE };
+  return { parse, finalize, applyPixel, decidePixel, buildLines, parseRange, extractPages, TAG_RE };
 });
