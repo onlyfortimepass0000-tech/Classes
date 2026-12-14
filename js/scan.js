@@ -178,7 +178,7 @@
 
   function analysePage(r, items) {
     var W = r.cv.width, Hh = r.cv.height, id = r.ctx.getImageData(0, 0, W, Hh), d = id.data, bg = bgOf(d), s = r.scale, PH = r.H;
-    var inkMap = new Uint8Array(W * Hh), colMap = new Uint8Array(W * Hh), nChroma = 0, bgL = 0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2];
+    var inkMap = new Uint8Array(W * Hh), colMap = new Uint8Array(W * Hh), chrMap = new Uint8Array(W * Hh), nChroma = 0, bgL = 0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2];
     for (var i = 0; i < d.length; i += 4 * 7) { var rg = Math.abs(d[i] - d[i + 1]), gb = Math.abs(d[i + 1] - d[i + 2]); if (rg > 8 || gb > 8) nChroma++; }
     var grayPage = nChroma / (W * Hh / 7) < 0.003;   // a true black-and-white scan: a highlighter shows up as a light grey tone
     for (var i = 0, p = 0; i < d.length; i += 4, p++) {
@@ -187,6 +187,7 @@
       var coloured = range >= 45;
       colMap[p] = grayPage ? ((lum >= 125 && lum <= bgL * 0.93 && lum >= bgL * 0.55) ? 1 : 0) : (coloured && lum >= 140 ? 1 : 0);   // highlighter
       inkMap[p] = (lum < 125 || (coloured && lum < 190)) ? 1 : 0; // dark or pen-coloured
+      chrMap[p] = (coloured && lum < 190) ? 1 : 0;
     }
     function cnt(map, x0, y0, x1, y1) {
       x0 = Math.max(0, Math.round(x0)); y0 = Math.max(0, Math.round(y0)); x1 = Math.min(W, Math.round(x1)); y1 = Math.min(Hh, Math.round(y1));
@@ -227,17 +228,23 @@
         var lx0 = xl - 0.3 * hp0, lx1 = xl + 2.2 * hp0;
         var top1 = frac(inkMap, lx0, b0 - 1.6 * hp0, lx1, b0 - 0.95 * hp0), bot1 = frac(inkMap, lx0, b0 + 0.25 * hp0, lx1, b0 + 0.8 * hp0), lf = frac(inkMap, xl - 1.2 * hp0, b0 - 1.0 * hp0, xl - 0.1 * hp0, b0 + 0.3 * hp0);
         lab = (top1 + bot1 + lf) / 3;
-        return { hl: hlN ? hl / hlN : 0, ul: ul, ink: ink, lab: lab };
+        // coloured TEXT (e.g. the right answer printed in red): share of the ink inside the option's text that is coloured
+        var ci = 0, cc = 0;
+        segs.forEach(function (g) {
+          var hp = Math.max(g.h, 5) * s, base = (PH - g.y) * s, a = g.x * s, z = g.endX * s;
+          ci += cnt(inkMap, a, base - 0.85 * hp, z, base + 0.25 * hp); cc += cnt(chrMap, a, base - 0.85 * hp, z, base + 0.25 * hp);
+        });
+        return { hl: hlN ? hl / hlN : 0, ul: ul, ink: ink, lab: lab, col: ci >= 25 ? cc / ci : 0 };
       }
     };
   }
 
   /* looks at the scanned pictures around every option of every MCQ and records what it sees */
-  function pixelPass(doc, res, scanNums, progress, pages) {
+  function pixelPass(doc, res, scanNums, progress, pages, only) {
     var set = {}; scanNums.forEach(function (n) { set[n] = 1; });
     var byPage = {};
     res.questions.forEach(function (q) {
-      if (q.kind !== 'mcq' || !q._geo) return;
+      if (q.kind !== 'mcq' || !q._geo || (only && !only(q))) return;
       Object.keys(q._geo).forEach(function (k) { q._geo[k].forEach(function (g) { if (set[g.page]) (byPage[g.page] = byPage[g.page] || []).push(q); }); });
     });
     var nums = Object.keys(byPage).map(Number).sort(function (a, b) { return a - b; }), i = 0;

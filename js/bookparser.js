@@ -23,12 +23,13 @@
     const lines = [];
     for (const row of rows) {
       row.items.sort((a, b) => a.x - b.x);
-      let text = '', prev = null;
+      let text = '', prev = null; const cx0 = [], cx1 = [];
       for (const it of row.items) {
         if (prev) {
           const gap = it.x - (prev.x + prev.w);
-          if (gap > 1.2 && !/\s$/.test(text) && !/^\s/.test(it.str)) text += gap > 30 ? '   ' : ' ';
+          if (gap > 1.2 && !/\s$/.test(text) && !/^\s/.test(it.str)) { const sp = gap > 30 ? '   ' : ' '; text += sp; for (let q = 0; q < sp.length; q++) { cx0.push(prev.x + prev.w); cx1.push(prev.x + prev.w); } }
         }
+        const n = it.str.length; for (let q = 0; q < n; q++) { cx0.push(it.x + (q / n) * it.w); cx1.push(it.x + ((q + 1) / n) * it.w); }
         text += it.str; prev = it;
       }
       text = text.replace(/[ \t]+$/, '');
@@ -44,9 +45,25 @@
         endX = k >= 0 ? row.items[k].x + row.items[k].w : row.items[0].x;
         text = text.slice(0, text.length - m[0].length).replace(/[ \t]+$/, '');
       }
-      lines.push({ page: pageNum, y: row.y, x: row.items[0].x, endX, text, tag, h: row.items.reduce((m, it) => Math.max(m, it.h || 0), 0) });
+      lines.push({ page: pageNum, y: row.y, x: row.items[0].x, endX, text, tag, cx0, cx1, h: row.items.reduce((m, it) => Math.max(m, it.h || 0), 0) });
     }
     return lines.filter(l => l.text.trim() || l.tag);
+  }
+
+  /* "a. POP     b. OOP     c. POP & OOP     d. None" printed on ONE line -> one pseudo-line per option */
+  function splitInline(l) {
+    if (!l.cx0 || !l.text) return [l];
+    const re = /(?:^|\s)([a-dA-D])[.)]\s+(?=\S)/g, hits = []; let m;
+    while ((m = re.exec(l.text))) hits.push({ k: m[1].toLowerCase(), at: m.index + (m[0].length - m[0].trimStart().length) });
+    // keep a strictly increasing run of labels
+    const run = []; hits.forEach(h => { if (!run.length || h.k > run[run.length - 1].k) run.push(h); });
+    if (run.length < 2) return [l];
+    return run.map((h, i) => {
+      const from = h.at, to = i + 1 < run.length ? run[i + 1].at : l.text.length;
+      let txt = l.text.slice(from, to).replace(/\s+$/, '');
+      const e = from + txt.length - 1;
+      return Object.assign({}, l, { text: txt, x: l.cx0[from], endX: l.cx1[Math.max(from, Math.min(e, l.cx1.length - 1))], cx0: null, cx1: null, inline: true });
+    });
   }
 
   /* ---------- helpers ---------- */
@@ -165,13 +182,17 @@
       const stemLines = [];
       let lastOpt = null;
       const isMcqSection = b.section.kind === 'mcq' || b.section.kind === null;
-      for (const l of b.lines) {
+      const expanded = [];
+      for (const l of b.lines) { if (isMcqSection) splitInline(l).forEach(x => expanded.push(x)); else expanded.push(l); }
+      for (const l of expanded) {
         const om = isMcqSection ? l.text.trim().match(/^(?:[^\w\(\[\{]{0,3}|[vVxX]\s)\s*[\(\[\{]\s*([a-dA-D])\s*[\)\]\}]\s*(.*)$/) || l.text.trim().match(/^([a-dA-D])\s*[\)\].:]\s+(.*)$/) : null;
         if (om && (order.length === 0 ? om[1].toLowerCase() === 'a' : true)) {
           lastOpt = om[1].toLowerCase(); if (!opts[lastOpt]) order.push(lastOpt);
           let ot = om[2];
           if (TICK_RE.test(ot)) { (glyph = glyph || {})[lastOpt] = true; ot = ot.replace(TICK_RE, '').trim(); }
           opts[lastOpt] = [Object.assign({}, l, { text: ot })];
+        } else if (lastOpt && (() => { const pv = opts[lastOpt][opts[lastOpt].length - 1]; return pv.page === l.page && pv.y - l.y > 2.6 * Math.max(pv.h || 0, 9); })()) {
+          // far below the last option: a heading or note, not part of the option
         } else if (lastOpt) { if (TICK_RE.test(l.text)) { (glyph = glyph || {})[lastOpt] = true; opts[lastOpt].push(Object.assign({}, l, { text: l.text.replace(TICK_RE, '').trim() })); } else opts[lastOpt].push(l); }
         else stemLines.push(l);
       }
@@ -280,10 +301,13 @@
   function decidePixel(pix) {
     const ks = Object.keys(pix); if (ks.length < 2) return { answer: '', cands: [] };
     const med = a => { const v = a.slice().sort((x, y) => x - y); return v.length ? v[Math.floor(v.length / 2)] : 0; };
+    const coloured = ks.filter(k => pix[k].col >= 0.5 && ks.every(x => x === k || (pix[x].col || 0) < 0.25));
+    if (coloured.length === 1) return { answer: coloured[0], cands: [coloured[0]], via: 'colour' };   // the right answer printed in a different colour
     const sc = {}, via = {};
     ks.forEach(k => {
       const o = pix[k], oth = ks.filter(x => x !== k), mx = f => Math.max.apply(null, oth.map(x => pix[x][f]).concat([0]));
       const c = [
+        ['colour', o.col >= 0.5 && mx('col') < 0.25 ? 3 + o.col : 0],
         ['highlight', o.hl >= 0.22 && o.hl >= mx('hl') + 0.15 ? o.hl / 0.22 : 0],
         ['underline', o.ul >= 0.4 && o.ul >= mx('ul') + 0.25 ? 1 + (o.ul - 0.4) : 0],
         ['tick', o.ink >= 0.12 && o.ink >= 2 * mx('ink') + 0.04 ? o.ink / 0.12 : 0],
@@ -313,7 +337,7 @@
       if (!q.text) issues.push('Q' + q.num + ': question text is empty.');
       if (q.kind === 'mcq') {
         const n = Object.keys(q.options).length, key = q.keyAnswer || '', mk = q.markAnswer || '';
-        if (n < 4) issues.push('Q' + q.num + ': only ' + n + ' options found.');
+        if (n === 3 || n < 2) issues.push('Q' + q.num + ': only ' + n + ' options found.');
         let ans = '', src = '';
         if (mk && key) {
           ans = mk; src = 'mark';
