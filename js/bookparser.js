@@ -191,7 +191,7 @@
           let ot = om[2];
           if (TICK_RE.test(ot)) { (glyph = glyph || {})[lastOpt] = true; ot = ot.replace(TICK_RE, '').trim(); }
           opts[lastOpt] = [Object.assign({}, l, { text: ot })];
-        } else if (lastOpt && (() => { const pv = opts[lastOpt][opts[lastOpt].length - 1]; return pv.page === l.page && pv.y - l.y > 2.6 * Math.max(pv.h || 0, 9); })()) {
+        } else if (lastOpt && (() => { const pv = opts[lastOpt][opts[lastOpt].length - 1]; return pv.page === l.page && (pv.y - l.y > 2.6 * Math.max(pv.h || 0, 9) || /^\s*(chapter|unit|section|topic|part)\b/i.test(l.text) || l.x > pv.x + 60); })()) {
           // far below the last option: a heading or note, not part of the option
         } else if (lastOpt) { if (TICK_RE.test(l.text)) { (glyph = glyph || {})[lastOpt] = true; opts[lastOpt].push(Object.assign({}, l, { text: l.text.replace(TICK_RE, '').trim() })); } else opts[lastOpt].push(l); }
         else stemLines.push(l);

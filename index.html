@@ -280,7 +280,7 @@ async function rBooks(){
 async function loadBanks(pre){
   try{
     const r=pre||await api('owner/banks');if(!$('#bankList'))return;bankCache.list=r.banks;
-    $('#bankList').innerHTML=r.banks.length?r.banks.map(b=>`<div class="bkrow"><div class="bkn"><b>${esc(b.name)}</b><div class="mut" style="font-size:13px;margin-top:4px">${b.mcq} MCQ · ${b.written} written${b.withImages?' · '+b.withImages+' with pictures':''} · ${b.tests} paper${b.tests==1?'':'s'}</div></div><div class="bka"><button class="btn pri sm" data-mk="${b.id}">Make paper</button> <button class="btn sm danger" data-delb="${b.id}">Delete</button></div></div>`).join(''):'<div class="empty"><b>No books yet</b>Upload your first question book above.</div>';
+    $('#bankList').innerHTML=r.banks.length?r.banks.map(b=>`<div class="bkrow"><div class="bkn"><b>${esc(b.name)}</b><div class="mut" style="font-size:13px;margin-top:4px">${b.mcq} MCQ · ${b.written} written${b.withImages?' · '+b.withImages+' with pictures':''} · ${b.tests} paper${b.tests==1?'':'s'}</div>${b.noAnswer?`<div style="font-size:13px;margin-top:4px;color:#b3261e"><b>⚠ ${b.noAnswer} question${b.noAnswer==1?' has':'s have'} no answer</b> — open “Make paper” to see which and set them</div>`:''}</div><div class="bka"><button class="btn pri sm" data-mk="${b.id}">Make paper</button> <button class="btn sm danger" data-delb="${b.id}">Delete</button></div></div>`).join(''):'<div class="empty"><b>No books yet</b>Upload your first question book above.</div>';
     document.querySelectorAll('[data-mk]').forEach(b=>b.onclick=()=>{testForm(+b.dataset.mk,'#bankView');const v=$('#bankView');if(v)v.scrollIntoView({behavior:'smooth'})});
     document.querySelectorAll('[data-delb]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this book and all its questions?'))return;try{await api('owner/banks/'+b.dataset.delb,{method:'DELETE'});$('#bankView').innerHTML='';loadBanks();toast('Book deleted')}catch(e){toast(e.message)}});
   }catch(e){if(!e.silent)$('#bankList').innerHTML='<div class="und err">'+esc(e.message)+'</div>'}
@@ -431,11 +431,12 @@ async function testForm(fixedBank,boxSel){
     if(!bankCache[id]){box.textContent='Loading book…';try{bankCache[id]=await api('owner/banks/'+id)}catch(e){box.textContent=e.message;return}}
     await loadScript('js/bookparser.js');
     const {nums,bad}=BookParser.parseRange($('#tq').value),qs=bankCache[id].questions,by={};qs.forEach(q=>by[q.num]=q);
-    const pick=nums.filter(n=>by[n]),miss=nums.filter(n=>!by[n]);
+    const pick=nums.filter(n=>by[n]),miss=nums.filter(n=>!by[n]),noAns=pick.filter(n=>by[n].kind==='mcq'?!by[n].answer:!by[n].answerText);
     const m=pick.filter(n=>by[n].kind==='mcq').length,w=pick.length-m,marks=pick.reduce((s,n)=>s+by[n].marks,0);
     box.className='und'+(miss.length||bad.length||!pick.length?' err':'');
-    box.innerHTML=!pick.length?'No questions selected yet.':`<b>${pick.length}</b> questions · ${m} MCQ${w?`, ${w} written`:''} · <b>${marks}</b> marks`+(miss.length?`<br>Not in book: ${miss.join(', ')}`:'')+(bad.length?`<br>Can't read: ${esc(bad.join(' '))}`:'');
+    box.innerHTML=!pick.length?'No questions selected yet.':`<b>${pick.length}</b> questions · ${m} MCQ${w?`, ${w} written`:''} · <b>${marks}</b> marks`+(noAns.length?`<div style="color:#b3261e;margin-top:6px"><b>⚠ No answer saved for ${noAns.map(n=>'Q'+n).join(', ')}.</b> Students would get 0 for these. ${noAns.filter(n=>by[n].kind==='mcq').map(n=>`<label class="fixans">Q${n} answer <select data-setans="${by[n].id}"><option value="">— choose —</option>${['a','b','c','d'].filter(k=>by[n].options&&by[n].options[k]).map(k=>`<option value="${k}">${k.toUpperCase()}</option>`).join('')}</select></label>`).join(' ')}${noAns.some(n=>by[n].kind==='written')?'<br>Written questions need a model answer — re-upload the book with its answers.':''}</div>`:'')+(miss.length?`<br>Not in book: ${miss.join(', ')}`:'')+(bad.length?`<br>Can't read: ${esc(bad.join(' '))}`:'');
   };
+  $('#tsum').onchange=async e=>{const s=e.target;if(!s.dataset||!s.dataset.setans||!s.value)return;try{await api('owner/questions/'+s.dataset.setans,{method:'PATCH',body:{answer:s.value}});const qq=bankCache[+$('#tb').value].questions.find(x=>x.id==s.dataset.setans);if(qq)qq.answer=s.value;toast('Answer saved');loadBanks();sum()}catch(er){toast(er.message)}};
   $('#tb').onchange=sum;$('#tq').oninput=sum;sum();
   $('#tx').onclick=()=>{f.innerHTML=''};
   $('#tgo').onclick=async()=>{
