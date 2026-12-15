@@ -40,9 +40,21 @@ header{background:var(--bg);border-bottom:2px solid var(--ink);position:sticky;t
 .bdd label{display:flex;gap:12px;align-items:center;justify-content:flex-start;text-align:left;padding:9px 0;font-size:15.5px;cursor:pointer}.landcard .bdd input[type=checkbox]{display:inline-block;flex:none;width:20px;height:20px;margin:0;padding:0;accent-color:var(--ink)}
 .bnote{font-size:12px;color:var(--mut);margin-top:6px}
 .hometabs{display:flex;gap:6px;margin:6px 0 18px;border-bottom:1.5px solid var(--ink)}.hometabs button{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-1.5px;padding:10px 16px;font-weight:700;font-size:14px;cursor:pointer;color:var(--mut)}.hometabs button.on{color:var(--ink);border-bottom-color:var(--acc)}
+.tw{overflow-x:auto}
+@media(max-width:760px){
+ main{padding-left:14px;padding-right:14px}
+ .rtab,.rtab tbody,.rtab tr,.rtab td{display:block;width:100%}
+ .rtab tr:first-child{display:none}
+ .rtab tr{border:1.5px solid var(--line);background:#fff;padding:12px 14px;margin-bottom:12px}
+ .rtab td{padding:5px 0;border:0;text-align:left!important}
+ .rtab td[data-l]::before{content:attr(data-l);display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);font-weight:700;margin-bottom:2px}
+ .rtab .btn{margin-top:4px}
+ .tabhead{flex-wrap:wrap}
+ .rchip{max-width:100%}
+}
 .wa{background:#1f9d55;border-color:#1f9d55;color:#fff!important}.wa:hover{background:#17803f;border-color:#17803f}
 .rchip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ink);padding:2px 4px 2px 8px;font-size:12.5px;font-weight:600;margin:0 6px 6px 0;flex-wrap:wrap}
-.rchip button{border:0;background:none;cursor:pointer;font-size:12px;font-weight:700;padding:3px 6px;color:var(--ink)}.rchip button.w{background:#1f9d55;color:#fff;border-radius:2px}.rchip button.x{color:var(--bad);font-size:15px;line-height:1}
+.rchip button{border:0;background:none;cursor:pointer;font-size:12px;font-weight:700;padding:3px 6px;color:var(--ink)}.rchip button[data-pdf]{border:1px solid var(--ink);border-radius:2px}.rchip button.w{background:#1f9d55;color:#fff;border-radius:2px}.rchip button.x{color:var(--bad);font-size:15px;line-height:1}
 .logo small{font-family:var(--serif);font-style:italic;font-size:12.5px;color:var(--mut);margin-top:3px}
 nav{display:flex;gap:26px;flex-wrap:wrap}
 nav button{background:none;border:0;border-bottom:2px solid transparent;padding:6px 0 4px;cursor:pointer;font-weight:600;font-size:14px;letter-spacing:.02em;color:var(--mut)}
@@ -266,7 +278,7 @@ function modal(title,body,onSave,label,wide){
 const BATCHES={'10':[
   {id:'10-ca-tue',g:'Computer Application',when:'Tuesday 4:30 pm'},{id:'10-ca-wed',g:'Computer Application',when:'Wednesday 4:30 pm'},{id:'10-ca-thu',g:'Computer Application',when:'Thursday 6:30 pm'},{id:'10-ca-fri',g:'Computer Application',when:'Friday 6:30 pm'},{id:'10-ca-sun',g:'Computer Application',when:'Sunday 9:00 am'},
   {id:'10-ai-tue',g:'AI and Robotics',when:'Tuesday 6:30 pm'},{id:'10-ai-sat',g:'AI and Robotics',when:'Saturday 1:00 pm'}],
- '9':[{id:'9-wed',g:'Std 9 batches',when:'Wednesday 6:30 pm'},{id:'9-fri',g:'Std 9 batches',when:'Friday 4:30 pm'},{id:'9-sat',g:'Std 9 batches',when:'Saturday 9:00 am'}]};
+ '9':[{id:'9-wed',g:'Computer Application',when:'Wednesday 6:30 pm'},{id:'9-fri',g:'Computer Application',when:'Friday 4:30 pm'},{id:'9-sat',g:'Computer Application',when:'Saturday 9:00 am'}]};
 function showLogin(msg){mode()==='owner'?showOwnerLogin(msg):showStudentLogin(msg)}
 function showStudentLogin(msg){
   clearTimers();drawHeader();
@@ -491,14 +503,24 @@ function waOpen(s,r){
   const msg=`Hello ${s.name},\nYour result for "${r.title}" at I-Tech Educare:\n*${r.obtained}/${r.totalMarks}* (${pct}%)\n\nResult PDF: ${location.origin}/api/result-pdf?t=${r.pdf}`;
   window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(msg),'_blank','noopener');
 }
+// sends the actual PDF file: on a phone the share sheet opens (pick WhatsApp and the student); on a laptop the PDF downloads
+async function sharePdf(s,r){
+  const url='/api/result-pdf?t='+r.pdf,name=(s.name+' - '+r.title).replace(/[^\w .-]+/g,'_').slice(0,70)+'.pdf';
+  try{
+    const blob=await (await fetch(url)).blob(),f=new File([blob],name,{type:'application/pdf'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Result – '+s.name,text:'Result for '+s.name+': '+r.obtained+'/'+r.totalMarks});return}
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();toast('PDF downloaded — attach it in WhatsApp');
+  }catch(e){if(e&&e.name==='AbortError')return;window.open(url,'_blank','noopener')}
+}
 async function rRoster(){
   $('#app').innerHTML='<div class="card"><div class="tabhead"><h2>Students</h2></div><div class="mut">Students appear here when they log in on the student page. Marks show after they submit a paper. Use <b>WhatsApp</b> to send a result to the student, <b>✕</b> to delete one result, or <b>Delete student</b> to remove the whole record.</div><div id="ros" style="margin-top:12px">Loading…</div></div>';
   const paintR=r=>{if(!$('#ros'))return;window._ros=r;
-    $('#ros').innerHTML=r.students.length?`<table><tr><th>Student</th><th>Std</th><th>Batch</th><th>Papers & marks</th><th></th></tr>${r.students.map((s,si)=>`<tr><td><b>${esc(s.name)}</b><div class="mut" style="font-size:12px">${esc(s.phone)}</div></td><td>${esc(s.std||'—')}</td>
-      <td style="font-size:13px">${s.batches.length?s.batches.map(b=>esc(b)).join('<br>'):'<span class="mut">—</span>'}</td>
-      <td>${s.results.length?s.results.map((x,ri)=>`<span class="rchip" title="${esc(x.title)}">${esc(x.title.slice(0,24))}${x.kind==='public'?' (public)':''}: ${x.obtained}/${x.totalMarks}${x.graded?'':'*'}<button class="w" data-wa="${si}:${ri}">WhatsApp</button><button class="x" data-delr="${x.attemptId}" title="Delete this result">✕</button></span>`).join(''):'<span class="mut">—</span>'}</td>
+    $('#ros').innerHTML=r.students.length?`<table class="rtab"><tr><th>Student</th><th>Std</th><th>Batch</th><th>Papers & marks</th><th></th></tr>${r.students.map((s,si)=>`<tr><td><b>${esc(s.name)}</b><div class="mut" style="font-size:12px">${esc(s.phone)}</div></td><td data-l="Std">${esc(s.std||'—')}</td>
+      <td data-l="Batch" style="font-size:13px">${s.batches.length?s.batches.map(b=>esc(b)).join('<br>'):'<span class="mut">—</span>'}</td>
+      <td data-l="Papers & marks">${s.results.length?s.results.map((x,ri)=>`<span class="rchip" title="${esc(x.title)}">${esc(x.title.slice(0,24))}${x.kind==='public'?' (public)':''}: ${x.obtained}/${x.totalMarks}${x.graded?'':'*'} <button class="w" data-wa="${si}:${ri}">WhatsApp</button><button data-pdf="${si}:${ri}">PDF</button><button class="x" data-delr="${x.attemptId}" title="Delete this result">✕</button></span>`).join(''):'<span class="mut">—</span>'}</td>
       <td class="r"><button class="btn sm danger" data-dels="${esc(s.id)}">Delete student</button></td></tr>`).join('')}</table>`:'<div class="empty"><b>No students yet</b>They show up here after logging in on the student page.</div>';
     document.querySelectorAll('[data-wa]').forEach(b=>b.onclick=()=>{const [si,ri]=b.dataset.wa.split(':');waOpen(r.students[si],r.students[si].results[ri])});
+    document.querySelectorAll('[data-pdf]').forEach(b=>b.onclick=()=>{const [si,ri]=b.dataset.pdf.split(':');sharePdf(r.students[si],r.students[si].results[ri])});
     document.querySelectorAll('[data-delr]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this result? This cannot be undone.'))return;try{await api('owner/attempts/'+b.dataset.delr,{method:'DELETE'});toast('Result deleted');rRoster()}catch(e){toast(e.message)}});
     document.querySelectorAll('[data-dels]').forEach(b=>b.onclick=async()=>{const s=r.students.find(x=>x.id===b.dataset.dels);if(!confirm('Delete '+s.name+' and all of their results? This cannot be undone.'))return;try{await api('owner/students/'+encodeURIComponent(b.dataset.dels),{method:'DELETE'});toast('Student deleted');rRoster()}catch(e){toast(e.message)}});
   };
@@ -518,16 +540,17 @@ async function rTestResults(id){
       ${t.kind==='public'?'':`<div class="codebox" style="margin-left:auto"><small>Exam code</small><b>${esc(t.code||'')}</b></div>`}</div>
       <div class="tmeta">${t.kind==='public'?'Open any time':fdt(t.start)+' → '+ftime(t.end)} · ${t.durationMin} min · ${r.questions.length} questions · <b>${sub.length}</b> submitted, <b>${inp.length}</b> writing now, <b>${none.length}</b> not started</div>
       <div style="margin:12px 0"><button class="btn sm" id="csv">Download results (CSV)</button> <button class="btn sm" id="rf">↻ Refresh</button> <span class="mut" style="font-size:12px">auto-refreshes every 10 s</span></div>
-      <table><tr><th>Student</th><th>Status</th><th class="r">MCQ</th>${hasW?'<th class="r">Written</th>':''}<th class="r">Total</th><th>Submitted</th><th></th><th></th></tr>
+      <table class="rtab"><tr><th>Student</th><th>Status</th><th class="r">MCQ</th>${hasW?'<th class="r">Written</th>':''}<th class="r">Total</th><th>Submitted</th><th></th><th></th></tr>
       ${rows.map(x=>`<tr><td><b>${esc(x.name)}</b><div class="mut" style="font-size:12px">${esc(x.phone)}</div></td>
-        <td>${x.state==='submitted'?'<span class="pill ok">Submitted'+(x.auto?' (time up)':'')+'</span>':x.state==='in_progress'?'<span class="pill warn">Writing…</span>':'<span class="pill mut">Not started</span>'}</td>
-        <td class="r">${x.state==='submitted'?x.mcqScore+'/'+x.mcqTotal:'–'}</td>
+        <td data-l="Status">${x.state==='submitted'?'<span class="pill ok">Submitted'+(x.auto?' (time up)':'')+'</span>':x.state==='in_progress'?'<span class="pill warn">Writing…</span>':'<span class="pill mut">Not started</span>'}</td>
+        <td class="r" data-l="MCQ">${x.state==='submitted'?x.mcqScore+'/'+x.mcqTotal:'–'}</td>
         ${hasW?`<td class="r">${x.state==='submitted'?(x.graded?x.writtenScore:'–'):'–'}</td>`:''}
-        <td class="r">${x.state==='submitted'?'<b>'+x.obtained+'/'+x.totalMarks+'</b> · '+pc(x):'–'}</td>
-        <td>${x.submittedAt?ftime(x.submittedAt):''}</td>
+        <td class="r" data-l="Total">${x.state==='submitted'?'<b>'+x.obtained+'/'+x.totalMarks+'</b> · '+pc(x):'–'}</td>
+        <td data-l="Submitted">${x.submittedAt?ftime(x.submittedAt):''}</td>
         <td class="r">${x.state==='submitted'&&hasW?`<button class="btn sm" data-g="${x.studentId}">Adjust written marks</button>`:''}</td>
-        <td class="r" style="white-space:nowrap">${x.state==='submitted'?`<button class="btn sm wa" data-rwa="${x.studentId}">WhatsApp</button> <button class="btn sm danger" data-rdel="${x.attemptId}" title="Delete this result">✕</button>`:''}</td></tr>`).join('')}</table></div>`;
+        <td class="r" style="white-space:nowrap">${x.state==='submitted'?`<button class="btn sm wa" data-rwa="${x.studentId}">WhatsApp</button> <button class="btn sm" data-rpdf="${x.studentId}">PDF</button> <button class="btn sm danger" data-rdel="${x.attemptId}" title="Delete this result">✕</button>`:''}</td></tr>`).join('')}</table></div>`;
     document.querySelectorAll('[data-rwa]').forEach(b=>b.onclick=()=>{const x=rows.find(y=>y.studentId===b.dataset.rwa);waOpen({name:x.name,phone:x.phone},{title:t.title,obtained:x.obtained,totalMarks:x.totalMarks,pdf:x.pdf})});
+    document.querySelectorAll('[data-rpdf]').forEach(b=>b.onclick=()=>{const x=rows.find(y=>y.studentId===b.dataset.rpdf);sharePdf({name:x.name},{title:t.title,obtained:x.obtained,totalMarks:x.totalMarks,pdf:x.pdf})});
     document.querySelectorAll('[data-rdel]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this result? This cannot be undone.'))return;try{await api('owner/attempts/'+b.dataset.rdel,{method:'DELETE'});toast('Result deleted');draw()}catch(e){toast(e.message)}});
     $('#bk').onclick=()=>{clearInterval(resTimer);state.testView=null;rTests()};$('#rf').onclick=draw;
     $('#csv').onclick=()=>{const L=[['Student','Phone','Status','MCQ score','MCQ total','Written marks','Total obtained','Total marks','Submitted at','Auto-submitted']];
