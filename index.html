@@ -52,7 +52,7 @@ header{background:var(--bg);border-bottom:2px solid var(--ink);position:sticky;t
  .tabhead{flex-wrap:wrap}
  .rchip{max-width:100%}
 }
-.wa{background:#1f9d55;border-color:#1f9d55;color:#fff!important}.wa:hover{background:#17803f;border-color:#17803f}
+.btn.wa{background:#1f9d55;border-color:#1f9d55;color:#fff}.btn.wa:hover{background:#17803f;border-color:#17803f;color:#fff}
 .rchip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ink);padding:2px 4px 2px 8px;font-size:12.5px;font-weight:600;margin:0 6px 6px 0;flex-wrap:wrap}
 .rchip button{border:0;background:none;cursor:pointer;font-size:12px;font-weight:700;padding:3px 6px;color:var(--ink)}.rchip button[data-pdf]{border:1px solid var(--ink);border-radius:2px}.rchip button.w{background:#1f9d55;color:#fff;border-radius:2px}.rchip button.x{color:var(--bad);font-size:15px;line-height:1}
 .logo small{font-family:var(--serif);font-style:italic;font-size:12.5px;color:var(--mut);margin-top:3px}
@@ -500,12 +500,12 @@ async function testForm(fixedBank,boxSel){
 // WhatsApp message with the student's result and a link to his result PDF, opened on his number
 function waOpen(s,r){
   const pct=r.totalMarks?Math.round(r.obtained/r.totalMarks*100):0,ph='91'+String(s.phone||'').replace(/\D/g,'').slice(-10);
-  const msg=`Hello ${s.name},\nYour result for "${r.title}" at I-Tech Educare:\n*${r.obtained}/${r.totalMarks}* (${pct}%)\n\nResult PDF: ${location.origin}/api/result-pdf?t=${r.pdf}`;
+  const msg=`*I-Tech Educare*\n_Pioneering in Excellence_\n\nHello ${s.name},\nHere is your result.\n\n*Paper:* ${r.title}\n*Score:* ${r.obtained} / ${r.totalMarks} (${pct}%)\n\nYour result PDF:\n${location.origin}/r/${r.pdf}\n\n— Roopesh Saigaonkar`;
   window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(msg),'_blank','noopener');
 }
 // sends the actual PDF file: on a phone the share sheet opens (pick WhatsApp and the student); on a laptop the PDF downloads
 async function sharePdf(s,r){
-  const url='/api/result-pdf?t='+r.pdf,name=(s.name+' - '+r.title).replace(/[^\w .-]+/g,'_').slice(0,70)+'.pdf';
+  const url='/r/'+r.pdf,name=(s.name+' - '+r.title).replace(/[^\w .-]+/g,'_').slice(0,70)+'.pdf';
   try{
     const blob=await (await fetch(url)).blob(),f=new File([blob],name,{type:'application/pdf'});
     if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Result – '+s.name,text:'Result for '+s.name+': '+r.obtained+'/'+r.totalMarks});return}
