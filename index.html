@@ -329,11 +329,33 @@ async function rBooks(){
   if(cache['owner/banks'])loadBanks(cache['owner/banks']);
   loadBanks();
 }
+async function editQs(id){
+  const box=$('#bankView');box.innerHTML='<div class="card" style="margin-top:16px">Loading questions…</div>';
+  let r;try{r=await api('owner/banks/'+id)}catch(e){box.innerHTML='<div class="und err">'+esc(e.message)+'</div>';return}
+  bankCache[id]=r;
+  box.innerHTML=`<div class="card" style="margin-top:16px"><div class="tabhead"><h3 style="margin:0">Edit questions: ${esc(r.bank.name)}</h3><button class="btn sm" id="edClose" style="margin-left:auto">Close</button></div>
+  <div class="mut" style="margin:6px 0 14px">Change any question, option, correct answer or marks, then press Save on that question.</div>
+  ${r.questions.map(q=>`<div class="eqc" data-q="${q.id}" style="border-top:1px solid var(--line);padding:14px 0">
+    <b>Q${q.num}</b> <span class="mut" style="font-size:12px">${q.kind==='mcq'?'MCQ':'Written'}${q.images&&q.images.length?' · has picture (kept)':''}</span>
+    <label class="fld" style="margin-top:8px">Question<textarea data-f="text" rows="3" style="width:100%">${esc(q.text||'')}</textarea></label>
+    ${q.kind==='mcq'?`<div class="eqo" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${['a','b','c','d'].map(k=>`<label class="fld" style="margin:0">Option ${k.toUpperCase()}<input data-o="${k}" value="${esc((q.options||{})[k]||'')}" style="width:100%"></label>`).join('')}</div>
+    <label class="fld" style="margin-top:10px">Correct answer<select data-f="answer"><option value="">— not set —</option>${['a','b','c','d'].map(k=>`<option value="${k}" ${q.answer===k?'selected':''}>${k.toUpperCase()}</option>`).join('')}</select></label>`
+    :`<label class="fld">Model answer / key points<textarea data-f="answerText" rows="3" style="width:100%">${esc(q.answerText||'')}</textarea></label>`}
+    <label class="fld">Marks<input data-f="marks" type="number" min="1" value="${q.marks||1}" style="width:90px"></label>
+    <button class="btn pri sm" data-sv="${q.id}">Save Q${q.num}</button></div>`).join('')}</div>`;
+  $('#edClose').onclick=()=>{box.innerHTML=''};
+  box.querySelectorAll('[data-sv]').forEach(btn=>btn.onclick=async()=>{
+    const c=btn.closest('.eqc'),qid=btn.dataset.sv,q=r.questions.find(x=>x.id==qid),body={text:c.querySelector('[data-f=text]').value,marks:+c.querySelector('[data-f=marks]').value||1};
+    if(q.kind==='mcq'){const o={};c.querySelectorAll('[data-o]').forEach(i=>o[i.dataset.o]=i.value);body.options=o;const a=c.querySelector('[data-f=answer]').value;if(a)body.answer=a}
+    else body.answerText=c.querySelector('[data-f=answerText]').value;
+    try{await api('owner/questions/'+qid,{method:'PATCH',body});Object.assign(q,{text:body.text,marks:body.marks});if(body.options)q.options=body.options;if(body.answer)q.answer=body.answer;if(body.answerText!==undefined)q.answerText=body.answerText;toast('Saved Q'+q.num);loadBanks()}catch(e){toast(e.message)}});
+}
 async function loadBanks(pre){
   try{
     const r=pre||await api('owner/banks');if(!$('#bankList'))return;bankCache.list=r.banks;
-    $('#bankList').innerHTML=r.banks.length?r.banks.map(b=>`<div class="bkrow"><div class="bkn"><b>${esc(b.name)}</b><div class="mut" style="font-size:13px;margin-top:4px">${b.mcq} MCQ · ${b.written} written${b.withImages?' · '+b.withImages+' with pictures':''} · ${b.tests} paper${b.tests==1?'':'s'}</div>${b.noAnswer?`<div style="font-size:13px;margin-top:4px;color:#b3261e"><b>⚠ ${b.noAnswer} question${b.noAnswer==1?' has':'s have'} no answer</b> — open “Make paper” to see which and set them</div>`:''}</div><div class="bka"><button class="btn pri sm" data-mk="${b.id}">Make paper</button> <button class="btn sm danger" data-delb="${b.id}">Delete</button></div></div>`).join(''):'<div class="empty"><b>No books yet</b>Upload your first question book above.</div>';
+    $('#bankList').innerHTML=r.banks.length?r.banks.map(b=>`<div class="bkrow"><div class="bkn"><b>${esc(b.name)}</b><div class="mut" style="font-size:13px;margin-top:4px">${b.mcq} MCQ · ${b.written} written${b.withImages?' · '+b.withImages+' with pictures':''} · ${b.tests} paper${b.tests==1?'':'s'}</div>${b.noAnswer?`<div style="font-size:13px;margin-top:4px;color:#b3261e"><b>⚠ ${b.noAnswer} question${b.noAnswer==1?' has':'s have'} no answer</b> — open “Make paper” to see which and set them</div>`:''}</div><div class="bka"><button class="btn pri sm" data-mk="${b.id}">Make paper</button> <button class="btn sm" data-edq="${b.id}">Edit questions</button> <button class="btn sm danger" data-delb="${b.id}">Delete</button></div></div>`).join(''):'<div class="empty"><b>No books yet</b>Upload your first question book above.</div>';
     document.querySelectorAll('[data-mk]').forEach(b=>b.onclick=()=>{testForm(+b.dataset.mk,'#bankView');const v=$('#bankView');if(v)v.scrollIntoView({behavior:'smooth'})});
+    document.querySelectorAll('[data-edq]').forEach(b=>b.onclick=()=>{editQs(+b.dataset.edq);const v=$('#bankView');if(v)v.scrollIntoView({behavior:'smooth'})});
     document.querySelectorAll('[data-delb]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this book and all its questions?'))return;try{await api('owner/banks/'+b.dataset.delb,{method:'DELETE'});$('#bankView').innerHTML='';loadBanks();toast('Book deleted')}catch(e){toast(e.message)}});
   }catch(e){if(!e.silent)$('#bankList').innerHTML='<div class="und err">'+esc(e.message)+'</div>'}
 }
