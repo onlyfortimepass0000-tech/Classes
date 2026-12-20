@@ -302,7 +302,7 @@ function showStudentLogin(msg){
      <div class="lerr" id="lerr">${esc(msg||'')}</div></div></div></div>`;
   const fail=e=>{$('#lerr').textContent=e.message};
   const drawB=pre=>{const std=$('#sstd').value,L=BATCHES[std]||[];
-    $('#blist').innerHTML=L.length?[...new Set(L.map(b=>b.g))].map(g=>`<h5>${esc(g)}</h5>`+L.filter(b=>b.g===g).map(b=>`<label><input type="checkbox" value="${b.id}" ${pre&&pre.includes(b.id)?'checked':''}>${esc(b.when)}</label>`).join('')).join(''):'<div class="bnote" style="padding:12px 0">'+(std==='8'?'Std 8 batches will be added soon. Just continue.':'Choose your Std first.')+'</div>';
+    $('#blist').innerHTML=L.length?[...new Set(L.map(b=>b.g))].map(g=>`<h5>${esc(g)}</h5>`+L.filter(b=>b.g===g).map(b=>`<label><input type="checkbox" value="${b.id}" ${pre&&pre.includes(b.id)?'checked':''}>${esc(b.when)}</label>`).join('')).join(''):'<div class="bnote" style="padding:12px 0">'+(std==='8'?'Std 8 classes are online only, no timings. Just continue.':'Choose your Std first.')+'</div>';
     document.querySelectorAll('#blist input').forEach(c=>c.onchange=sumB);sumB()};
   const sumB=()=>{const n=[...document.querySelectorAll('#blist input:checked')].length,sm=$('#bsum');sm.textContent=n?n+' batch'+(n>1?'es':'')+' selected':'Batch';sm.classList.toggle('has',!!n)};
   $('#sstd').onchange=()=>drawB();
