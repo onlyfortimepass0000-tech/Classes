@@ -135,6 +135,12 @@
         if (/^answer\s*keys?\W*$/i.test(t) && mode === 'q') { mode = 'key'; keyPageStart = pp.p.num; cur = null; continue; }
         if (mode === 'key') {
           if (/^(s\.?\s*no\.?)?\s*expected\s*answers?$/i.test(t) || /^s\.?\s*no\.?$/i.test(t)) continue;
+          // compact key lines such as "1. B   2. (a)   3-C   4) D" — several answers on one line
+          if (/^(\s*\d{1,3}\s*[.):\-\u2013\u2014]*\s*\(?[a-dA-D]\)?\s*[,;|]?)+$/.test(t) && (t.match(/\d{1,3}\s*[.):\-\u2013\u2014]*\s*\(?[a-dA-D]\)?/g) || []).length >= 2) {
+            const re = /(\d{1,3})\s*[.):\-\u2013\u2014]*\s*\(?([a-dA-D])\)?/g; let mm;
+            while ((mm = re.exec(t))) keyEntries.push({ n: +mm[1], lines: [Object.assign({}, l, { text: mm[2] })], tag: null });
+            continue;
+          }
           const km = t.match(/^(\d{1,3})\s*[.)]\s+(.*)$/) || t.match(/^(\d{1,3})\s*[.)]$/) || t.match(/^(\d{1,3})\s+(\(?[a-dA-D]\)(?:\s.*)?)$/);
           if (km && +km[1] > (keyEntries.length ? keyEntries[keyEntries.length - 1].n : 0) && +km[1] <= lastN) {
             const e = { n: +km[1], lines: [], tag: null };
