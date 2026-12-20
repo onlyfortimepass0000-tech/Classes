@@ -179,6 +179,7 @@ td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .sc1{font-size:16px;margin:5px 0}
 @media(max-width:860px){.landgrid{grid-template-columns:1fr;gap:34px}.xwrap{grid-template-columns:minmax(0,1fr)}.xq .qt.big{font-size:19px}.pal{grid-template-columns:repeat(auto-fill,minmax(36px,1fr))}.pb{padding:7px 0}.startrow{flex-direction:column}.startrow .btn.big{width:100%}.hwrap{gap:14px;padding:12px 16px}main{padding:22px 16px 60px}.two{grid-template-columns:1fr}.xbar{margin-top:-22px}.xq{padding:18px}.landcard{box-shadow:4px 4px 0 var(--ink)}.livecard{box-shadow:4px 4px 0 var(--acc)}table{font-size:13.5px}}
 @media print{header,footer,.noprint{display:none!important}body{background:#fff}}
+.stdbar{max-width:1120px;margin:18px auto -14px;padding:0 24px;display:flex;gap:8px;align-items:center}.stdbar button{padding:9px 20px;border:1.5px solid var(--ink);background:var(--paper);border-radius:2px;font-weight:700;cursor:pointer;font:inherit;font-weight:700;color:var(--ink)}.stdbar button.on{background:var(--ink);color:#fff}@media(max-width:760px){.stdbar{padding:0 14px}}
 .bkrow{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 0;border-top:1px solid var(--line)}.bkrow:first-child{border-top:0}.bkn{flex:1;min-width:200px}.bka{display:flex;gap:8px}
 *{-webkit-tap-highlight-color:transparent}
 button,.opt,.pb,a,select,[data-tab]{touch-action:manipulation}
@@ -240,10 +241,11 @@ async function api0(path,o={}){
   if(!o.method||o.method==='GET')cache[path]=j;
   return j;
 }
-function logout(){document.body.classList.remove('inexam');for(const k in cache)delete cache[k];window._pf=0;clearTimers();setAuth({});home=null;exam=null;showLogin()}
+function logout(){{const sb=document.getElementById('stdbar');if(sb)sb.remove()}document.body.classList.remove('inexam');for(const k in cache)delete cache[k];window._pf=0;clearTimers();setAuth({});home=null;exam=null;showLogin()}
 
 /* ---------- state / router ---------- */
-let state={tab:'tests',testView:null};
+let state={tab:'tests',testView:null,std:(()=>{try{return ['8','9','10'].includes(localStorage.getItem('cd_std'))?localStorage.getItem('cd_std'):'10'}catch(e){return '10'}})()};
+const SP=p=>p+'?std='+state.std;
 const OWNER_TABS=[['tests','Papers'],['books','Books'],['students','Students']];
 function go(t){state.tab=t;state.testView=null;render()}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b&&b.closest('nav'))go(b.dataset.tab);if(e.target.closest('#logout'))logout()});
@@ -253,11 +255,18 @@ function drawHeader(){
   else if(auth.role==='student'){nav.innerHTML='';who.innerHTML=esc(auth.name||'Student')+' · <a id="logout">Log out</a>'}
   else{nav.innerHTML='';who.textContent=''}
 }
+function drawStdBar(){
+  let b=$('#stdbar');if(!b){b=document.createElement('div');b.id='stdbar';$('#app').parentNode.insertBefore(b,$('#app'))}
+  b.className='stdbar noprint';
+  b.innerHTML='<span class="mut">Class</span>'+['8','9','10'].map(x=>`<button data-std="${x}" class="${state.std===x?'on':''}">Std ${x}</button>`).join('');
+  b.querySelectorAll('[data-std]').forEach(x=>x.onclick=()=>{if(state.std===x.dataset.std)return;state.std=x.dataset.std;try{localStorage.setItem('cd_std',state.std)}catch(e){}bankCache={};state.testView=null;render()});
+}
 function render(){
+  if(auth.role!=='owner'){const sb=$('#stdbar');if(sb)sb.remove()}
   clearTimers();document.body.classList.remove('inexam');
   if(auth.role==='owner'){
-    if(!window._pf){window._pf=1;['owner/tests','owner/banks','owner/roster'].forEach(p=>api(p).catch(()=>{}))}
-    drawHeader();
+    if(!window._pf){window._pf=1;['owner/tests','owner/banks','owner/roster'].forEach(p=>api(SP(p)).catch(()=>{}))}
+    drawHeader();drawStdBar();
     document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===state.tab));
     ({tests:rTests,books:rBooks,students:rRoster})[state.tab]();
   }else if(auth.role==='student'){drawHeader();rStudentHome()}
@@ -286,20 +295,20 @@ function showStudentLogin(msg){
    <div class="landcard"><h2>Student login</h2>
      <input id="nm" autocomplete="name" placeholder="Full name" maxlength="60">
      <input id="ph" type="tel" inputmode="numeric" autocomplete="tel" placeholder="Phone number" maxlength="14">
-     <select id="sstd"><option value="">Std</option><option value="10">Std 10</option><option value="9">Std 9</option></select>
+     <select id="sstd"><option value="">Std</option><option value="10">Std 10</option><option value="9">Std 9</option><option value="8">Std 8</option></select>
      <details class="bdd" id="bdd"><summary id="bsum">Batch</summary><div class="bl" id="blist"><div class="bnote" style="padding:12px 0">Choose your Std first.</div></div></details>
      <div class="bnote">In more than one class? Tick all your batches.</div>
      <button class="btn pri big" id="goS">Continue</button>
      <div class="lerr" id="lerr">${esc(msg||'')}</div></div></div></div>`;
   const fail=e=>{$('#lerr').textContent=e.message};
   const drawB=pre=>{const std=$('#sstd').value,L=BATCHES[std]||[];
-    $('#blist').innerHTML=L.length?[...new Set(L.map(b=>b.g))].map(g=>`<h5>${esc(g)}</h5>`+L.filter(b=>b.g===g).map(b=>`<label><input type="checkbox" value="${b.id}" ${pre&&pre.includes(b.id)?'checked':''}>${esc(b.when)}</label>`).join('')).join(''):'<div class="bnote" style="padding:12px 0">Choose your Std first.</div>';
+    $('#blist').innerHTML=L.length?[...new Set(L.map(b=>b.g))].map(g=>`<h5>${esc(g)}</h5>`+L.filter(b=>b.g===g).map(b=>`<label><input type="checkbox" value="${b.id}" ${pre&&pre.includes(b.id)?'checked':''}>${esc(b.when)}</label>`).join('')).join(''):'<div class="bnote" style="padding:12px 0">'+(std==='8'?'Std 8 batches will be added soon. Just continue.':'Choose your Std first.')+'</div>';
     document.querySelectorAll('#blist input').forEach(c=>c.onchange=sumB);sumB()};
   const sumB=()=>{const n=[...document.querySelectorAll('#blist input:checked')].length,sm=$('#bsum');sm.textContent=n?n+' batch'+(n>1?'es':'')+' selected':'Batch';sm.classList.toggle('has',!!n)};
   $('#sstd').onchange=()=>drawB();
   try{const last=JSON.parse(localStorage.getItem('classdesk_last')||'null');if(last){$('#nm').value=last.name||'';$('#ph').value=last.phone||'';if(last.std){$('#sstd').value=last.std;drawB(last.batches||[])}}}catch(e){}
   const doS=async()=>{try{const batches=[...document.querySelectorAll('#blist input:checked')].map(c=>c.value),std=$('#sstd').value;
-    if(!std)throw new Error('Choose your Std.');if(!batches.length)throw new Error('Choose at least one batch.');
+    if(!std)throw new Error('Choose your Std.');if(!batches.length&&(BATCHES[std]||[]).length)throw new Error('Choose at least one batch.');
     const r=await api('student/login',{method:'POST',body:{name:$('#nm').value,phone:$('#ph').value,std,batches}});
     try{localStorage.setItem('classdesk_last',JSON.stringify({name:$('#nm').value,phone:$('#ph').value,std,batches}))}catch(e){}setAuth({token:r.token,role:'student',name:r.student.name});home=null;render()}catch(e){fail(e)}};
   $('#goS').onclick=doS;$('#nm').onkeydown=e=>{if(e.key=='Enter')$('#ph').focus()};$('#ph').onkeydown=e=>{if(e.key=='Enter')$('#sstd').focus()};
@@ -326,14 +335,14 @@ async function rBooks(){
   $('#upBtn').onclick=()=>$('#upFile').click();
   $('#upFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)handleUpload(f)};
   if(draft)showDraft();
-  if(cache['owner/banks'])loadBanks(cache['owner/banks']);
+  if(cache[SP('owner/banks')])loadBanks(cache[SP('owner/banks')]);
   loadBanks();
 }
 async function editQs(id){
   const box=$('#bankView');box.innerHTML='<div class="card" style="margin-top:16px">Loading questions…</div>';
   let r;try{r=await api('owner/banks/'+id)}catch(e){box.innerHTML='<div class="und err">'+esc(e.message)+'</div>';return}
   bankCache[id]=r;
-  box.innerHTML=`<div class="card" style="margin-top:16px"><div class="tabhead"><h3 style="margin:0">Edit questions: ${esc(r.bank.name)}</h3><button class="btn sm" id="edClose" style="margin-left:auto">Close</button></div>
+  box.innerHTML=`<div class="card" style="margin-top:16px"><div class="tabhead"><h3 style="margin:0">Edit questions: ${esc(r.bank.name)}</h3><button class="btn sm" id="edAddM" style="margin-left:auto">+ Add MCQ</button> <button class="btn sm" id="edAddW">+ Add written question</button> <button class="btn sm" id="edClose">Close</button></div>
   <div class="mut" style="margin:6px 0 14px">Change any question, option, correct answer or marks, then press Save on that question.</div>
   ${r.questions.map(q=>`<div class="eqc" data-q="${q.id}" style="border-top:1px solid var(--line);padding:14px 0">
     <b>Q${q.num}</b> <span class="mut" style="font-size:12px">${q.kind==='mcq'?'MCQ':'Written'}${q.images&&q.images.length?' · has picture (kept)':''}</span>
@@ -342,8 +351,15 @@ async function editQs(id){
     <label class="fld" style="margin-top:10px">Correct answer<select data-f="answer"><option value="">— not set —</option>${['a','b','c','d'].map(k=>`<option value="${k}" ${q.answer===k?'selected':''}>${k.toUpperCase()}</option>`).join('')}</select></label>`
     :`<label class="fld">Model answer / key points<textarea data-f="answerText" rows="3" style="width:100%">${esc(q.answerText||'')}</textarea></label>`}
     <label class="fld">Marks<input data-f="marks" type="number" min="1" value="${q.marks||1}" style="width:90px"></label>
-    <button class="btn pri sm" data-sv="${q.id}">Save Q${q.num}</button></div>`).join('')}</div>`;
+    <button class="btn pri sm" data-sv="${q.id}">Save Q${q.num}</button> <button class="btn sm danger" data-dq="${q.id}">Delete Q${q.num}</button></div>`).join('')}</div>`;
   $('#edClose').onclick=()=>{box.innerHTML=''};
+  const addQ=kind=>modal(kind==='mcq'?'Add MCQ':'Add written question',`<label class="fld">Question<textarea name="text" rows="3" style="width:100%" required></textarea></label>
+    ${kind==='mcq'?`${['a','b','c','d'].map(k=>`<label class="fld">Option ${k.toUpperCase()}<input name="o_${k}"></label>`).join('')}<label class="fld">Correct answer<select name="answer"><option value="a">A</option><option value="b">B</option><option value="c">C</option><option value="d">D</option></select></label>`
+    :`<label class="fld">Model answer / key points (used to mark)<textarea name="answerText" rows="3" style="width:100%"></textarea></label>`}
+    <label class="fld">Marks<input name="marks" type="number" min="1" value="${kind==='mcq'?1:3}"></label>`,async v=>{
+      try{await api('owner/banks/'+id+'/questions',{method:'POST',body:{kind,text:v.text,answer:v.answer,answerText:v.answerText,marks:v.marks,options:{a:v.o_a,b:v.o_b,c:v.o_c,d:v.o_d}}});toast('Question added');loadBanks();editQs(id)}catch(e){toast(e.message);return false}},'Add');
+  $('#edAddM').onclick=()=>addQ('mcq');$('#edAddW').onclick=()=>addQ('written');
+  box.querySelectorAll('[data-dq]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this question from the book?'))return;try{await api('owner/questions/'+b.dataset.dq,{method:'DELETE'});toast('Question deleted');loadBanks();editQs(id)}catch(e){toast(e.message)}});
   box.querySelectorAll('[data-sv]').forEach(btn=>btn.onclick=async()=>{
     const c=btn.closest('.eqc'),qid=btn.dataset.sv,q=r.questions.find(x=>x.id==qid),body={text:c.querySelector('[data-f=text]').value,marks:+c.querySelector('[data-f=marks]').value||1};
     if(q.kind==='mcq'){const o={};c.querySelectorAll('[data-o]').forEach(i=>o[i.dataset.o]=i.value);body.options=o;const a=c.querySelector('[data-f=answer]').value;if(a)body.answer=a}
@@ -352,9 +368,10 @@ async function editQs(id){
 }
 async function loadBanks(pre){
   try{
-    const r=pre||await api('owner/banks');if(!$('#bankList'))return;bankCache.list=r.banks;
-    $('#bankList').innerHTML=r.banks.length?r.banks.map(b=>`<div class="bkrow"><div class="bkn"><b>${esc(b.name)}</b><div class="mut" style="font-size:13px;margin-top:4px">${b.mcq} MCQ · ${b.written} written${b.withImages?' · '+b.withImages+' with pictures':''} · ${b.tests} paper${b.tests==1?'':'s'}</div>${b.noAnswer?`<div style="font-size:13px;margin-top:4px;color:#b3261e"><b>⚠ ${b.noAnswer} question${b.noAnswer==1?' has':'s have'} no answer</b> — open “Make paper” to see which and set them</div>`:''}</div><div class="bka"><button class="btn pri sm" data-mk="${b.id}">Make paper</button> <button class="btn sm" data-edq="${b.id}">Edit questions</button> <button class="btn sm danger" data-delb="${b.id}">Delete</button></div></div>`).join(''):'<div class="empty"><b>No books yet</b>Upload your first question book above.</div>';
+    const r=pre||await api(SP('owner/banks'));if(!$('#bankList'))return;bankCache.list=r.banks;
+    $('#bankList').innerHTML=r.banks.length?r.banks.map(b=>`<div class="bkrow"><div class="bkn"><b>${esc(b.name)}</b><div class="mut" style="font-size:13px;margin-top:4px">${b.mcq} MCQ · ${b.written} written${b.withImages?' · '+b.withImages+' with pictures':''} · ${b.tests} paper${b.tests==1?'':'s'}</div>${b.noAnswer?`<div style="font-size:13px;margin-top:4px;color:#b3261e"><b>⚠ ${b.noAnswer} question${b.noAnswer==1?' has':'s have'} no answer</b> — open “Make paper” to see which and set them</div>`:''}</div><div class="bka"><button class="btn pri sm" data-mk="${b.id}">Make paper</button> <button class="btn sm" data-edq="${b.id}">Edit questions</button> <select class="sm" data-bstd="${b.id}" title="Move this book to another Std" style="padding:6px 8px;border-radius:8px">${['8','9','10'].map(x=>`<option value="${x}" ${b.std===x?'selected':''}>Std ${x}</option>`).join('')}</select> <button class="btn sm danger" data-delb="${b.id}">Delete</button></div></div>`).join(''):'<div class="empty"><b>No books yet</b>Upload your first question book above.</div>';
     document.querySelectorAll('[data-mk]').forEach(b=>b.onclick=()=>{testForm(+b.dataset.mk,'#bankView');const v=$('#bankView');if(v)v.scrollIntoView({behavior:'smooth'})});
+    document.querySelectorAll('[data-bstd]').forEach(x=>x.onchange=async()=>{try{await api('owner/banks/'+x.dataset.bstd,{method:'PATCH',body:{std:x.value}});toast('Moved to Std '+x.value);loadBanks()}catch(e){toast(e.message)}});
     document.querySelectorAll('[data-edq]').forEach(b=>b.onclick=()=>{editQs(+b.dataset.edq);const v=$('#bankView');if(v)v.scrollIntoView({behavior:'smooth'})});
     document.querySelectorAll('[data-delb]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this book and all its questions?'))return;try{await api('owner/banks/'+b.dataset.delb,{method:'DELETE'});$('#bankView').innerHTML='';loadBanks();toast('Book deleted')}catch(e){toast(e.message)}});
   }catch(e){if(!e.silent)$('#bankList').innerHTML='<div class="und err">'+esc(e.message)+'</div>'}
@@ -434,12 +451,12 @@ function showDraft(){
   const d=draft;if(!d)return;
   $('#upl').innerHTML=`<div class="card" style="margin-top:16px"><h4 style="margin-top:0">Check before saving</h4>${reportHTML(d.report,d.questions)}
    ${d.report.total?`<div class="saverow"><label class="fld" style="flex:1;margin:0">Book name<input id="bkName" value="${esc(d.name)}"></label><button class="btn pri" id="bkSave">Save book</button><button class="btn" id="bkCancel">Discard</button></div>
-   ${flagged(d).length?`<h4>Please confirm these answers</h4><div id="draftList" class="plist"></div>`:''}`:'<button class="btn" id="bkCancel">Close</button>'}</div>`;
-  if(d.report.total&&$('#draftList'))previewList($('#draftList'),flagged(d).map(i=>d.questions[i]),true,(k,v)=>{const i=flagged(d)[k];d.questions[i].answer=v});
+   ${d.questions.length?`<details open style="margin-top:14px"><summary style="cursor:pointer;font-weight:700">Check every answer I picked (${d.questions.filter(q=>q.kind==='mcq').length} MCQs) — change any that is wrong</summary><div id="draftAll" class="plist" style="margin-top:10px"></div></details>`:''}`:'<button class="btn" id="bkCancel">Close</button>'}</div>`;
+  if(d.report.total&&$('#draftAll')){const onFix=(k,v)=>{d.questions[k].answer=v;const y=window.scrollY;previewList($('#draftAll'),d.questions,true,onFix);window.scrollTo(0,y)};previewList($('#draftAll'),d.questions,true,onFix)}
   $('#bkCancel').onclick=()=>{draft=null;$('#upl').innerHTML=''};
   const sv=$('#bkSave');if(sv)sv.onclick=async()=>{
     sv.disabled=true;sv.textContent='Saving…';
-    try{const rep=d.report;await api('owner/banks',{method:'POST',body:{name:$('#bkName').value,questions:d.questions.map(q=>{const c=Object.assign({},q);['_geo','_glyph','_pix','markCandidates','markVia','markAnswer','keyAnswer','answerSrc'].forEach(k=>delete c[k]);return c}),report:{total:rep.total,mcq:rep.mcq,written:rep.written}}});draft=null;$('#upl').innerHTML='';toast('Book saved ');loadBanks()}
+    try{const rep=d.report;await api('owner/banks',{method:'POST',body:{std:state.std,name:$('#bkName').value,questions:d.questions.map(q=>{const c=Object.assign({},q);['_geo','_glyph','_pix','markCandidates','markVia','markAnswer','keyAnswer','answerSrc'].forEach(k=>delete c[k]);return c}),report:{total:rep.total,mcq:rep.mcq,written:rep.written}}});draft=null;$('#upl').innerHTML='';toast('Book saved ');loadBanks()}
     catch(e){sv.disabled=false;sv.textContent='Save book';toast(e.message.length<160?e.message:'Could not save (file may be too big)')}};
 }
 /* ---------- Tests (owner) ---------- */
@@ -453,10 +470,10 @@ async function rTests(){
   $('#newT').onclick=()=>testForm();
   const draw=async(pre)=>{
    try{
-    const r=pre||await api('owner/tests');if(!$('#tlist'))return;
+    const r=pre||await api(SP('owner/tests'));if(!$('#tlist'))return;
     $('#tlist').innerHTML=r.tests.length?r.tests.map(t=>`<div class="card tcard">
       <div class="trow"><div style="flex:1;min-width:200px"><h3 style="margin:0">${esc(t.title)} ${statusPill(t.status)}</h3><div class="mut">${esc(t.description||'')}</div>
-        <div class="tmeta">${t.durationMin} min · ${t.questionCount} questions · ${esc(t.bank)}</div>
+        <div class="tmeta">Std ${esc(t.std||'')} · ${t.durationMin} min${t.windowHours?' each · open '+t.windowHours+' hours':''} · ${t.questionCount} questions · ${esc(t.bank)}</div>
         ${t.status==='draft'||t.status==='public'?(t.status==='public'?`<div class="tmeta">Open any time, no code · Tries started: <b>${t.started}</b> · Submitted: <b>${t.submitted}</b></div>`:''):`<div class="tmeta">${fdt(t.start)} → ${ftime(t.end)} · Started: <b>${t.started}</b> · Submitted: <b>${t.submitted}</b></div>`}</div>
        ${t.status==='live'?`<div class="codebox"><small>Exam code</small><b>${esc(t.code)}</b></div>`:''}</div>
       <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
@@ -464,16 +481,16 @@ async function rTests(){
         ${t.status==='live'?`<button class="btn sm danger" data-stop="${t.id}">Stop exam now</button>`:''}
         ${t.status!=='draft'?`<button class="btn ${t.status==='live'?'':'pri '}sm" data-res="${t.id}">Results</button>`:''}
         <button class="btn sm" data-print="${t.id}">Paper</button><button class="btn sm" data-key="${t.id}">Answer key</button>
-        ${t.status!=='live'?`<button class="btn sm danger" data-delt="${t.id}">Delete</button>`:''}</div></div>`).join(''):'<div class="empty"><b>No papers yet</b>Upload a book, then make your first paper.</div>';
+        <button class="btn sm danger" data-delt="${t.id}">Delete</button></div></div>`).join(''):'<div class="empty"><b>No papers yet</b>Upload a book, then make your first paper.</div>';
     document.querySelectorAll('[data-res]').forEach(b=>b.onclick=()=>{state.testView=+b.dataset.res;rTests()});
     document.querySelectorAll('[data-print]').forEach(b=>b.onclick=()=>printPaper(+b.dataset.print,false));
     document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>printPaper(+b.dataset.key,true));
     document.querySelectorAll('[data-rel]').forEach(b=>b.onclick=async()=>{if(!confirm('Release the code now? Students will see it immediately and the timer starts for everyone.'))return;try{const x=await api('owner/tests/'+b.dataset.rel+'/release',{method:'POST'});toast('Code released: '+x.code);draw()}catch(e){toast(e.message)}});
     document.querySelectorAll('[data-stop]').forEach(b=>b.onclick=async()=>{if(!confirm('Stop this exam now? Everyone is submitted immediately.'))return;try{await api('owner/tests/'+b.dataset.stop+'/stop',{method:'POST'});draw()}catch(e){toast(e.message)}});
-    document.querySelectorAll('[data-delt]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this paper and all student results for it?'))return;try{await api('owner/tests/'+b.dataset.delt,{method:'DELETE'});toast('Deleted');draw()}catch(e){toast(e.message)}});
+    document.querySelectorAll('[data-delt]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this paper and all student results for it? If it is running, students are cut off.'))return;try{await api('owner/tests/'+b.dataset.delt,{method:'DELETE'});toast('Deleted');draw()}catch(e){toast(e.message)}});
    }catch(e){if(!e.silent)$('#tlist').innerHTML='<div class="und err">'+esc(e.message)+'</div>'}
   };
-  if(cache['owner/tests'])draw(cache['owner/tests']);
+  if(cache[SP('owner/tests')])draw(cache[SP('owner/tests')]);
   await draw();
   resTimer=setInterval(()=>{if(state.tab==='tests'&&!state.testView&&!document.querySelector('.modal-bg'))draw();else clearInterval(resTimer)},10000);
 }
@@ -490,12 +507,13 @@ async function printPaper(id,withKey){
 async function testForm(fixedBank,boxSel){
   const f=$(boxSel||'#tform');
   f.innerHTML='<div class="card" style="margin-top:16px">Loading books…</div>';
-  let banks;try{banks=(await api('owner/banks')).banks}catch(e){f.innerHTML='<div class="und err">'+esc(e.message)+'</div>';return}
+  let banks;try{banks=(await api(SP('owner/banks'))).banks}catch(e){f.innerHTML='<div class="und err">'+esc(e.message)+'</div>';return}
   if(!banks.length){f.innerHTML='<div class="und err" style="margin-top:16px">Upload a book first (Books tab), then come back to make a paper.</div>';return}
   f.innerHTML=`<div class="card" style="margin-top:16px"><h3 style="margin-top:0">Make a paper</h3>
    <div class="two"><label class="fld">Paper title<input id="tt" placeholder="e.g. Unit Test 1 – Methods"></label>
    <label class="fld">Book<select id="tb" ${fixedBank?'disabled':''}>${banks.map(b=>`<option value="${b.id}" ${b.id===fixedBank?'selected':''}>${esc(b.name)} (${b.mcq} MCQ, ${b.written} written)</option>`).join('')}</select></label></div>
    <label class="fld">Paper type<select id="tk"><option value="private">Private — needs the code you release</option><option value="public">Public — students can take it any time, as many times as they like</option></select></label>
+   <label class="fld" id="twbox">When can students take it?<select id="tw"><option value="0">Normal: starts when I release the code, ends for everyone together</option><option value="24">Open for 24 hours: each student starts any time within 24 hours and gets the time below from their start</option></select></label>
    <label class="fld">Description (shown to students)<input id="td" placeholder="optional"></label>
    <div class="two"><label class="fld">Which questions? <span class="mut" style="text-transform:none">— type numbers or a range, like 1-30 or 1-10, 15, 40-46</span><input id="tq" placeholder="1-30" value="1-30"></label>
    <label class="fld">Duration (minutes)<input id="tdur" type="number" min="1" max="300" value="30"></label></div>
@@ -511,12 +529,13 @@ async function testForm(fixedBank,boxSel){
     box.className='und'+(miss.length||bad.length||!pick.length?' err':'');
     box.innerHTML=!pick.length?'No questions selected yet.':`<b>${pick.length}</b> questions · ${m} MCQ${w?`, ${w} written`:''} · <b>${marks}</b> marks`+(noAns.length?`<div style="color:#b3261e;margin-top:6px"><b>⚠ No answer saved for ${noAns.map(n=>'Q'+n).join(', ')}.</b> Students would get 0 for these. ${noAns.filter(n=>by[n].kind==='mcq').map(n=>`<label class="fixans">Q${n} answer <select data-setans="${by[n].id}"><option value="">— choose —</option>${['a','b','c','d'].filter(k=>by[n].options&&by[n].options[k]).map(k=>`<option value="${k}">${k.toUpperCase()}</option>`).join('')}</select></label>`).join(' ')}${noAns.some(n=>by[n].kind==='written')?'<br>Written questions need a model answer — re-upload the book with its answers.':''}</div>`:'')+(miss.length?`<br>Not in book: ${miss.join(', ')}`:'')+(bad.length?`<br>Can't read: ${esc(bad.join(' '))}`:'');
   };
+  {const tk=$('#tk'),tb=$('#twbox');const tg=()=>{tb.style.display=tk.value==='private'?'':'none'};tk.onchange=tg;tg()}
   $('#tsum').onchange=async e=>{const s=e.target;if(!s.dataset||!s.dataset.setans||!s.value)return;try{await api('owner/questions/'+s.dataset.setans,{method:'PATCH',body:{answer:s.value}});const qq=bankCache[+$('#tb').value].questions.find(x=>x.id==s.dataset.setans);if(qq)qq.answer=s.value;toast('Answer saved');loadBanks();sum()}catch(er){toast(er.message)}};
   $('#tb').onchange=sum;$('#tq').oninput=sum;sum();
   $('#tx').onclick=()=>{f.innerHTML=''};
   $('#tgo').onclick=async()=>{
     const {nums}=BookParser.parseRange($('#tq').value);
-    try{await api('owner/tests',{method:'POST',body:{title:$('#tt').value.trim()||('Paper · Q '+$('#tq').value.trim()),description:$('#td').value,bankId:+$('#tb').value,qnums:nums,kind:$('#tk').value,durationMin:+$('#tdur').value}});toast('Paper created');go('tests')}catch(e){toast(e.message)}
+    try{await api('owner/tests',{method:'POST',body:{title:$('#tt').value.trim()||('Paper · Q '+$('#tq').value.trim()),description:$('#td').value,bankId:+$('#tb').value,qnums:nums,kind:$('#tk').value,windowHours:$('#tk').value==='private'?+$('#tw').value:0,durationMin:+$('#tdur').value}});toast('Paper created');go('tests')}catch(e){toast(e.message)}
   };
 }
 // WhatsApp message with the student's result and a link to his result PDF, opened on his number
@@ -535,19 +554,23 @@ async function sharePdf(s,r){
   }catch(e){if(e&&e.name==='AbortError')return;window.open(url,'_blank','noopener')}
 }
 async function rRoster(){
-  $('#app').innerHTML='<div class="card"><div class="tabhead"><h2>Students</h2></div><div class="mut">Students appear here when they log in on the student page. Marks show after they submit a paper. Use <b>WhatsApp</b> to send a result to the student, <b>✕</b> to delete one result, or <b>Delete student</b> to remove the whole record.</div><div id="ros" style="margin-top:12px">Loading…</div></div>';
+  $('#app').innerHTML=`<div class="card"><div class="tabhead"><h2>Students · Std ${state.std}</h2></div><div class="mut">Students appear here when they log in on the student page. Marks show after they submit a paper. Use <b>WhatsApp</b> to send a result to the student, <b>✕</b> to delete one result, or <b>Delete student</b> to remove the whole record.</div><div id="ros" style="margin-top:12px">Loading…</div></div>`;
   const paintR=r=>{if(!$('#ros'))return;window._ros=r;
-    $('#ros').innerHTML=r.students.length?`<table class="rtab"><tr><th>Student</th><th>Std</th><th>Batch</th><th>Papers & marks</th><th></th></tr>${r.students.map((s,si)=>`<tr><td><b>${esc(s.name)}</b><div class="mut" style="font-size:12px">${esc(s.phone)}</div></td><td data-l="Std">${esc(s.std||'—')}</td>
+    $('#ros').innerHTML=r.students.length?`<div class="bulk" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><label style="display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="selAll"> Select all</label><button class="btn sm danger" id="delSel" disabled>Delete selected</button><button class="btn sm danger" id="delAll">Delete all Std ${state.std} students</button><span class="mut" style="font-size:13px" id="selN"></span></div><table class="rtab"><tr><th>Student</th><th>Std</th><th>Batch</th><th>Papers & marks</th><th></th></tr>${r.students.map((s,si)=>`<tr><td><label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" class="rsel" value="${esc(s.id)}" style="margin-top:5px"><span><b>${esc(s.name)}</b><div class="mut" style="font-size:12px">${esc(s.phone)}</div></span></label></td><td data-l="Std">${esc(s.std||'—')}</td>
       <td data-l="Batch" style="font-size:13px">${s.batches.length?s.batches.map(b=>esc(b)).join('<br>'):'<span class="mut">—</span>'}</td>
       <td data-l="Papers & marks">${s.results.length?s.results.map((x,ri)=>`<span class="rchip" title="${esc(x.title)}">${esc(x.title.slice(0,24))}${x.kind==='public'?' (public)':''}: ${x.obtained}/${x.totalMarks}${x.graded?'':'*'} <button class="w" data-wa="${si}:${ri}">WhatsApp</button><button data-pdf="${si}:${ri}">PDF</button><button class="x" data-delr="${x.attemptId}" title="Delete this result">✕</button></span>`).join(''):'<span class="mut">—</span>'}</td>
       <td class="r"><button class="btn sm danger" data-dels="${esc(s.id)}">Delete student</button></td></tr>`).join('')}</table>`:'<div class="empty"><b>No students yet</b>They show up here after logging in on the student page.</div>';
+    {const boxes=()=>[...document.querySelectorAll('.rsel')],chosen=()=>boxes().filter(c=>c.checked).map(c=>c.value),upd=()=>{const n=chosen().length,d=$('#delSel');if(!d)return;d.disabled=!n;d.textContent=n?'Delete selected ('+n+')':'Delete selected';$('#selN').textContent=n?n+' of '+boxes().length+' selected':''};
+      if($('#selAll')){$('#selAll').onchange=e=>{boxes().forEach(c=>c.checked=e.target.checked);upd()};boxes().forEach(c=>c.onchange=upd);
+      $('#delSel').onclick=async()=>{const ids=chosen();if(!ids.length||!confirm('Delete '+ids.length+' student'+(ids.length>1?'s':'')+' and all their results? This cannot be undone.'))return;try{const x=await api('owner/students/delete',{method:'POST',body:{ids}});toast(x.deleted+' deleted');rRoster()}catch(e){toast(e.message)}};
+      $('#delAll').onclick=async()=>{if(!confirm('Delete ALL '+r.students.length+' students of Std '+state.std+' and all their results? This cannot be undone.'))return;if(!confirm('Really delete every Std '+state.std+' student?'))return;try{const x=await api('owner/students/delete',{method:'POST',body:{std:state.std}});toast(x.deleted+' deleted');rRoster()}catch(e){toast(e.message)}}}}
     document.querySelectorAll('[data-wa]').forEach(b=>b.onclick=()=>{const [si,ri]=b.dataset.wa.split(':');waOpen(r.students[si],r.students[si].results[ri])});
     document.querySelectorAll('[data-pdf]').forEach(b=>b.onclick=()=>{const [si,ri]=b.dataset.pdf.split(':');sharePdf(r.students[si],r.students[si].results[ri])});
     document.querySelectorAll('[data-delr]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this result? This cannot be undone.'))return;try{await api('owner/attempts/'+b.dataset.delr,{method:'DELETE'});toast('Result deleted');rRoster()}catch(e){toast(e.message)}});
     document.querySelectorAll('[data-dels]').forEach(b=>b.onclick=async()=>{const s=r.students.find(x=>x.id===b.dataset.dels);if(!confirm('Delete '+s.name+' and all of their results? This cannot be undone.'))return;try{await api('owner/students/'+encodeURIComponent(b.dataset.dels),{method:'DELETE'});toast('Student deleted');rRoster()}catch(e){toast(e.message)}});
   };
-  if(cache['owner/roster'])paintR(cache['owner/roster']);
-  try{paintR(await api('owner/roster'))}catch(e){if(!e.silent&&$('#ros'))$('#ros').innerHTML='<div class="und err">'+esc(e.message)+'</div>'}
+  if(cache[SP('owner/roster')])paintR(cache[SP('owner/roster')]);
+  try{paintR(await api(SP('owner/roster')))}catch(e){if(!e.silent&&$('#ros'))$('#ros').innerHTML='<div class="und err">'+esc(e.message)+'</div>'}
 }
 let resTimer=null;
 async function rTestResults(id){
@@ -618,10 +641,10 @@ function drawHome(){
     <div style="align-self:center;min-width:170px">${t.open?`<button class="btn pri big" data-pres-resume="${t.id}" data-att="${t.open.attemptId}">Resume test →</button><div class="tmeta" style="text-align:center"><b data-left="${t.open.endsAt}">${clock(t.open.endsAt-nowS())}</b> left</div>`:`<button class="btn pri big" data-pstart="${t.id}">${t.history.length?'Try again':'Start test'}</button>`}</div></div></div>`).join(''):'<div class="card waitcard"><b>No public paper yet</b><span class="mut">Your sir will add practice papers here. You can take them any time.</span></div>';
   const codeHTML=`${live.map(t=>`<div class="card livecard"><div class="trow"><div style="flex:1;min-width:210px"><span class="pill ok">● Live now</span><h3>${esc(t.title)}</h3><div class="mut">${esc(t.description||'')}</div>
     <div class="tmeta">${t.durationMin} min · ${t.questionCount} questions · ${t.totalMarks} marks</div>
-    <div class="tmeta">Closes at <b>${ftime(t.end)}</b> — <b data-left="${t.end}">${clock(t.end-nowS())}</b> left</div></div>
+    <div class="tmeta">${t.windowHours?'Open for '+t.windowHours+' hours — closes at <b>'+fdt(t.end)+'</b>':'Closes at <b>'+ftime(t.end)+'</b>'} — <b data-left="${t.end}">${clock(t.end-nowS())}</b> left</div></div>
     ${t.attempt==='inprogress'?`<div style="align-self:center"><button class="btn pri big" data-resume="${t.id}">Resume exam →</button></div>`:`<div class="codebox"><small>Today's exam code</small><b>${esc(t.code)}</b></div>`}</div>
     ${t.attempt==='inprogress'?'':`<div class="startrow"><input class="codein" id="codein" data-t="${t.id}" placeholder="Enter code" maxlength="10" autocapitalize="characters" autocomplete="off" value="${esc(keep)}"><button class="btn pri big" data-start="${t.id}">Start exam</button></div>
-    <div class="mut" style="font-size:12px;margin-top:6px">Once you start, the timer runs until ${ftime(t.end)}. When time ends your answers are submitted automatically.</div>`}</div>`).join('')}
+    <div class="mut" style="font-size:12px;margin-top:6px">${t.windowHours?'Start any time before it closes. Once you start you get '+t.durationMin+' minutes.':'Once you start, the timer runs until '+ftime(t.end)+'.'} When time ends your answers are submitted automatically.</div>`}</div>`).join('')}
   ${done.length?'<h4>Completed</h4>'+done.map(t=>`<div class="card"><div class="trow"><div style="flex:1"><h3>${esc(t.title)}</h3><div class="tmeta">${fdt(t.start)} · ${t.questionCount} questions</div></div>
     ${t.attempt==='submitted'?`<div class="score"><b>${t.obtained}/${t.totalMarks}</b><small>${t.graded?'final score':'final score'}</small></div><div style="align-self:center"><button class="btn sm" data-result="${t.id}">View result</button></div>`:'<span class="pill mut" style="align-self:center">Not attended</span>'}</div></div>`).join(''):''}
   ${!live.length?'<div class="card waitcard"><div class="ring2"></div><b>Waiting for the exam code</b><span class="mut">Stay on this page. When your sir releases the code it will appear here by itself.</span></div>':''}`;
