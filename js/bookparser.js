@@ -53,10 +53,10 @@
   /* "a. POP     b. OOP     c. POP & OOP     d. None" printed on ONE line -> one pseudo-line per option */
   function splitInline(l) {
     if (!l.cx0 || !l.text) return [l];
-    const re = /(?:^|\s)([a-dA-D])[.)]\s+(?=\S)/g, hits = []; let m;
-    while ((m = re.exec(l.text))) hits.push({ k: m[1].toLowerCase(), at: m.index + (m[0].length - m[0].trimStart().length) });
-    // keep a strictly increasing run of labels
-    const run = []; hits.forEach(h => { if (!run.length || h.k > run[run.length - 1].k) run.push(h); });
+    const re = /(?:^|\s)([a-dA-D])[.)]\s*(?=\S)/g, hits = []; let m;
+    while ((m = re.exec(l.text))) hits.push({ k: m[1].toLowerCase(), at: m.index + (m[0].length - m[0].trimStart().length), tight: !/\s$/.test(m[0]) });
+    // keep a run of consecutive labels (a, b, c, d); a label glued to its text ("B./**x") only counts right after its previous label
+    const run = []; hits.forEach(h => { const last = run[run.length - 1]; if (!last) { if (!h.tight) run.push(h); } else if (h.k.charCodeAt(0) === last.k.charCodeAt(0) + 1) run.push(h); });
     if (run.length < 2) return [l];
     return run.map((h, i) => {
       const from = h.at, to = i + 1 < run.length ? run[i + 1].at : l.text.length;
@@ -191,7 +191,7 @@
       const expanded = [];
       for (const l of b.lines) { if (isMcqSection) splitInline(l).forEach(x => expanded.push(x)); else expanded.push(l); }
       for (const l of expanded) {
-        const om = isMcqSection ? l.text.trim().match(/^(?:[^\w\(\[\{]{0,3}|[vVxX]\s)\s*[\(\[\{]\s*([a-dA-D])\s*[\)\]\}]\s*(.*)$/) || l.text.trim().match(/^([a-dA-D])\s*[\)\].:]\s+(.*)$/) : null;
+        const om = isMcqSection ? l.text.trim().match(/^(?:[^\w\(\[\{]{0,3}|[vVxX]\s)\s*[\(\[\{]\s*([a-dA-D])\s*[\)\]\}]\s*(.*)$/) || l.text.trim().match(l.inline ? /^([a-dA-D])\s*[\)\].:]\s*(.*)$/ : /^([a-dA-D])\s*[\)\].:]\s+(.*)$/) : null;
         if (om && (order.length === 0 ? om[1].toLowerCase() === 'a' : true)) {
           lastOpt = om[1].toLowerCase(); if (!opts[lastOpt]) order.push(lastOpt);
           let ot = om[2];
@@ -343,7 +343,9 @@
       if (!q.text) issues.push('Q' + q.num + ': question text is empty.');
       if (q.kind === 'mcq') {
         const n = Object.keys(q.options).length, key = q.keyAnswer || '', mk = q.markAnswer || '';
-        if (n === 3 || n < 2) issues.push('Q' + q.num + ': only ' + n + ' options found.');
+        if (n === 3 || n < 2) issues.push('Q' + q.num + ': only ' + n + ' options found (' + Object.keys(q.options).join(', ') + ') — an option is probably missing or joined to another. Please check.');
+        else { const ks = Object.keys(q.options).sort().join(''); if (ks !== 'abcd'.slice(0, n)) issues.push('Q' + q.num + ': the options found are ' + ks.split('').join(', ') + ' — please check them.'); }
+        Object.keys(q.options).forEach(k => { if (/(^|\s)[a-dA-D][.)]\s*\S/.test(q.options[k]) && Object.keys(q.options).some(o => o !== k && o > k && new RegExp('(^|\\s)' + o + '[.)]', 'i').test(q.options[k]))) issues.push('Q' + q.num + ': option ' + k.toUpperCase() + ' seems to contain the next option as well — please check.'); });
         let ans = '', src = '';
         if (mk && key) {
           ans = mk; src = 'mark';
