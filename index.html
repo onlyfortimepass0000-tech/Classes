@@ -329,11 +329,11 @@ function showOwnerLogin(msg){
 let draft=null,bankCache={};
 function loadScript(src){return new Promise((ok,no)=>{if(document.querySelector('script[src="'+src+'"]'))return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('Could not load '+src));document.head.appendChild(s)})}
 async function rBooks(){
-  $('#app').innerHTML=`<div class="card"><div class="tabhead"><h2>Books</h2><button class="btn pri" id="upBtn" style="margin-left:auto">Upload book (PDF)</button><input type="file" id="upFile" accept="application/pdf,.pdf" hidden></div>
-  <div class="mut">Upload a question book as a PDF (with its answer key). The system reads every question and answer, captures pictures, and tells you if anything could not be read. Then you can make papers from it.</div></div>
+  $('#app').innerHTML=`<div class="card"><div class="tabhead"><h2>Books</h2><button class="btn pri" id="upBtn" style="margin-left:auto">Upload PDF or photos</button><input type="file" id="upFile" accept="application/pdf,.pdf,image/*" multiple hidden></div>
+  <div class="mut">Upload a question book as a PDF, or photos of the pages (JPG or PNG, choose them in page order). The system reads every question and answer, captures pictures, and tells you if anything could not be read. Then you can make papers from it.</div></div>
   <div id="upl"></div><div class="card" style="margin-top:16px"><h4 style="margin-top:0">Your books</h4><div id="bankList">Loading…</div></div><div id="bankView"></div>`;
   $('#upBtn').onclick=()=>$('#upFile').click();
-  $('#upFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)handleUpload(f)};
+  $('#upFile').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)handleUpload(f)};
   if(draft)showDraft();
   if(cache[SP('owner/banks')])loadBanks(cache[SP('owner/banks')]);
   loadBanks();
@@ -388,12 +388,35 @@ async function attachImages(doc,qs,prog){
   }
   qs.forEach(q=>{q.images=q.images.map(r=>r.data).filter(Boolean)});
 }
-async function handleUpload(file){
+// photos -> one PDF, one page per photo, in the order they were chosen (so photos and PDFs are read the same way)
+async function photosToPdf(files,prog){
+  const enc=new TextEncoder(),parts=[],offs=[];let len=0;const put=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);len+=b.length},obj=(n,x)=>{offs[n]=len;put(n+' 0 obj\n');x();put('\nendobj\n')};
+  put('%PDF-1.4\n');
+  for(let i=0;i<files.length;i++){
+    prog&&prog('Opening photo '+(i+1)+' of '+files.length+'…');
+    const url=URL.createObjectURL(files[i]),im=new Image();
+    await new Promise((ok,no)=>{im.onload=ok;im.onerror=()=>no(new Error('“'+files[i].name+'” is not a photo this browser can open. Please use JPG or PNG.'));im.src=url});
+    const k=Math.min(1,3200/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*k));c.height=Math.max(1,Math.round(im.naturalHeight*k));
+    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);
+    const j=new Uint8Array(await (await new Promise(r=>c.toBlob(r,'image/jpeg',0.92))).arrayBuffer()),w=595,h=Math.round(595*c.height/c.width),a=3+i*3,cm='q '+w+' 0 0 '+h+' 0 0 cm /I Do Q';
+    obj(a,()=>put('<</Type/Page/Parent 2 0 R/MediaBox[0 0 '+w+' '+h+']/Resources<</XObject<</I '+(a+1)+' 0 R>>>>/Contents '+(a+2)+' 0 R>>'));
+    obj(a+1,()=>{put('<</Type/XObject/Subtype/Image/Width '+c.width+'/Height '+c.height+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+j.length+'>>stream\n');put(j);put('\nendstream')});
+    obj(a+2,()=>put('<</Length '+cm.length+'>>stream\n'+cm+'\nendstream'));c.width=c.height=0;
+  }
+  obj(1,()=>put('<</Type/Catalog/Pages 2 0 R>>'));obj(2,()=>put('<</Type/Pages/Count '+files.length+'/Kids['+files.map((f,i)=>(3+i*3)+' 0 R').join(' ')+']>>'));
+  const xr=len;put('xref\n0 '+offs.length+'\n0000000000 65535 f \n'+offs.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer<</Size '+offs.length+'/Root 1 0 R>>\nstartxref\n'+xr+'\n%%EOF');
+  return new Blob(parts,{type:'application/pdf'});
+}
+async function handleUpload(files){
+  files=files instanceof File?[files]:files;const isImg=f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name),pdfs=files.filter(f=>!isImg(f)),photos=files.filter(isImg);
+  if(pdfs.length>1||(pdfs.length&&photos.length))return toast('Choose one PDF, or one or more photos.');
+  let file=pdfs[0]||photos[0];
   const box=$('#upl');draft=null;$('#bankView').innerHTML='';
   box.innerHTML=`<div class="card" style="margin-top:16px"><b>Reading “${esc(file.name)}”…</b><div class="mut" id="upProg">Starting…</div></div>`;
   const prog=t=>{const p=$('#upProg');if(p)p.textContent=t};
   try{
-    if(file.size>25*1024*1024)throw new Error('This file is larger than 25 MB. Please upload a smaller PDF.');
+    if(photos.length){const nm=file.name;file=await photosToPdf(photos,prog);file.name=nm.replace(/\.\w+$/,'')}
+    else if(file.size>25*1024*1024)throw new Error('This file is larger than 25 MB. Please upload a smaller PDF.');
     await loadScript('vendor/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='vendor/pdf.worker.min.js';
     await loadScript('js/bookparser.js');
     const doc=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;

@@ -165,6 +165,7 @@
       var c = Math.max(R, G, B) - Math.min(R, G, B); chr[p] = c; if (c > 34) nCol++;
     }
     var gray = nCol < N * 0.0004, CT = 38;
+    if (!opt.textless) { r.raw = document.createElement('canvas'); r.raw.width = W; r.raw.height = H; r.raw.getContext('2d', { willReadFrequently: true }).putImageData(id, 0, 0); }
     // typical letter height -> size of the print on this page
     var dark = new Uint8Array(N); for (p = 0; p < N; p++) dark[p] = lum[p] < 150 && (gray || chr[p] < CT) ? 1 : 0;
     var em = opt.em || 0, D0 = null;
@@ -260,6 +261,12 @@
     var K3 = comps(ink, W, H, opt.textless ? 2 : 1), small = [];
     K3.list.forEach(function (k) {
       if (!k || k.n < 0.012 * em * em) return;
+      // the lines of a table: take them out, so the letters in the cells can be read
+      if (!opt.textless && k.w > 5 * em && k.h > 1.3 * em && k.n / (k.w * k.h) < 0.3) {
+        var full = 0, rn; for (y = k.y0; y <= k.y1; y++) { rn = 0; for (x = k.x0; x <= k.x1; x += 2) if (K3.lab[y * W + x] === k.id || (y > 0 && K3.lab[(y - 1) * W + x] === k.id) || (y > 1 && K3.lab[(y - 2) * W + x] === k.id)) rn++; if (rn >= 0.42 * k.w) full++; }
+        var cx0 = 0, cols2 = 0; for (x = k.x0; x <= k.x1; x++) { rn = 0; for (y = k.y0; y <= k.y1; y += 2) if (K3.lab[y * W + x] === k.id) rn++; if (rn >= 0.42 * k.h) { if (x - cx0 > 0.4 * em) cols2++; cx0 = x; } }
+        if (full >= 4 && cols2 >= 3) { for (y = k.y0; y <= k.y1; y++) for (x = k.x0; x <= k.x1; x++) { p = y * W + x; if (K3.lab[p] === k.id) for (var a9 = -2; a9 <= 2; a9++) for (var b9 = -2; b9 <= 2; b9++) { var q9 = p + a9 * W + b9; if (q9 >= 0 && q9 < N && (K3.lab[q9] === k.id || !ink[q9])) white(q9); } } return; }
+      }
       if (k.w > 22 * em || k.h > 4.5 * em) return;                          // frames, tables, pictures
       if (opt.textless) {
         if (!okSize(k)) return;
@@ -355,6 +362,7 @@
   function splitLine(ln, em) {
     var ws = (ln.words || []).filter(function (w) { return w.text && w.text.trim(); }).sort(function (a, b) { return a.bbox.x0 - b.bbox.x0; });
     if (ws.length < 2) return [ln];
+    if (ws.length >= 4 && ws.filter(function (w) { return /^\W*(\d{1,3}|[a-dA-D])\W*$/.test(w.text); }).length >= 0.75 * ws.length) return [ln];   // a row of an answer-key table
     var parts = [[ws[0]]];
     for (var i = 1; i < ws.length; i++) {
       var gap = ws[i].bbox.x0 - ws[i - 1].bbox.x1;
@@ -421,7 +429,8 @@
         if (!xs.length) return; var qx = xs.length > 2 && xs[1] - xs[0] > em ? xs[1] : xs[Math.floor(xs.length / 4)], from = 0;
         var oxs = rows.filter(isO).map(function (r) { return r[0].x; }).sort(function (a, b) { return a - b; }), ox = oxs.length ? oxs[oxs.length >> 1] : qx + 9 * em;
         rows.forEach(function (r, i) {
-          if (/^\W*(answer\s*keys?|answers|solutions?|key)\W*$/i.test(r[0].str)) inKey = true;     // the key has its own numbers
+          var whole = r.map(function (t) { return t.str; }).join(' ');
+          if (BP.KEY_HEAD.test(whole) || (st.length > 2 && BP.PAIRS.test(whole) && (whole.match(/\d{1,3}\W{0,3}[a-dA-D]\b/g) || []).length >= 3)) inKey = true;     // the key has its own numbers
           if (inKey) return;
           if (QSTART.test(r[0].str) && Math.abs(r[0].x - qx) < em && !isO(r) && (ox - qx < 0.5 * em || Math.abs(r[0].x - qx) < Math.abs(r[0].x - ox))) { st.push({ it: r[0], n: +/\d+/.exec(r[0].str)[0], opt: false }); from = i + 1; r.q = st[st.length - 1]; return; }
           if (!isA(r)) return;
@@ -448,6 +457,7 @@
   }
   /* a paper whose options are 1) 2) 3) 4) or (i) (ii) (iii) (iv): turn the labels into a-d first, so everything below works the same */
   function letterLabels(pages) {
+    pages.forEach(function (p) { if (p.ocr) { p.keyItems = p.items.filter(function (t) { return t.key; }); p.items = p.items.filter(function (t) { return !t.key; }); } });
     var num = /^[\(\[]?\s*([1-4])\s*[\)\]]\s*(?=\S)/, rom = /^[\(\[]\s*([iIl1|!vV]{1,4}|[fn]i?|it|li)\s*[\)\]]\s*(?=\S)/, abc = /^[\(\[]?\s*[a-dA-D]\s*[\)\].]/, c = { num: 0, rom: 0, abc: 0 };
     pages.forEach(function (p) { if (p.ocr) p.items.forEach(function (t) { if (abc.test(t.str)) c.abc++; if (num.test(t.str)) c.num++; if (/^[\(\[]\s*(i{1,3}|iv|l|ll|lll|lv|[1l]v)\s*[\)\]]/i.test(t.str)) c.rom++; }); });
     var st = c.rom >= 4 && c.rom > 1.5 * c.num && c.abc < 0.4 * c.rom ? 'rom' : c.num >= 4 && c.abc < 0.4 * c.num ? 'num' : ''; if (!st) return '';
@@ -499,7 +509,7 @@
       });
       if (!best) return;
       var lastRow = rows.indexOf(best.win[best.win.length - 1]), stop = k + 1 < starts.length ? starts[k + 1] : rows.length;
-      for (var z = lastRow + 1; z < stop; z++) rows[z].l.forEach(function (l) { if ((l.conf || 0) < 62 && !QSTART.test(l.str) && l.str !== '?') l.drop = true; });
+      for (var z = lastRow + 1; z < stop; z++) rows[z].l.forEach(function (l) { if ((l.conf || 0) < 62 && !QSTART.test(l.str) && !BP.PAIRS.test(l.str) && !/^\W*ans/i.test(l.str) && l.str !== '?') l.drop = true; });
       var paren = best.cells.some(function (l) { return /^[\(\[]/.test(l.str); });
       best.cells.forEach(function (l, j) {
         var t = l.str, rest = t, m = /^[\(\[\{@®©<|!.]?\s*[^\s\)\]\}.,]{0,2}\s*[\)\]\}.,:]\s*(?=\S|$)/.exec(t);
@@ -569,6 +579,93 @@
     }).then(function () { return w.setParameters({ tessedit_pageseg_mode: MODE }); });
   }
 
+  /* compares one printed character with the digits and the letters a-d in common typefaces */
+  var SHAPES = null, SZ = 18;
+  function shape(ctx, x0, y0, w, h) {
+    var c = document.createElement('canvas'); c.width = c.height = SZ; var x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, SZ, SZ); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    x.drawImage(ctx.canvas, x0, y0, w, h, 1, 1, SZ - 2, SZ - 2);
+    var d = x.getImageData(0, 0, SZ, SZ).data, v = new Float32Array(SZ * SZ), m = 0, i, e = 0; for (i = 0; i < v.length; i++) { v[i] = 255 - d[i * 4]; m += v[i]; } m /= v.length; for (i = 0; i < v.length; i++) { v[i] -= m; e += v[i] * v[i]; } e = Math.sqrt(e) || 1; for (i = 0; i < v.length; i++) v[i] /= e;
+    return { v: v, r: Math.log(w / h) };
+  }
+  function looks(ctx, x0, y0, w, h) {
+    if (!SHAPES) {
+      SHAPES = []; var c = document.createElement('canvas'); c.width = c.height = 90; var x = c.getContext('2d', { willReadFrequently: true });
+      ['Arial, sans-serif', '"Times New Roman", serif', 'Georgia, serif', 'Verdana, sans-serif', '"Courier New", monospace', 'Calibri, Carlito, sans-serif'].forEach(function (f) { ['', 'bold '].forEach(function (b) { '0123456789abcdABCD()[]'.split('').forEach(function (ch) {
+        x.fillStyle = '#fff'; x.fillRect(0, 0, 90, 90); x.fillStyle = '#000'; x.font = b + '56px ' + f; x.fillText(ch, 20, 62);
+        var d = x.getImageData(0, 0, 90, 90).data, a = 90, z = 0, t = 90, u = 0; for (var i = 0; i < 8100; i++) if (d[i * 4] < 140) { var X = i % 90, Y = (i / 90) | 0; a = Math.min(a, X); z = Math.max(z, X); t = Math.min(t, Y); u = Math.max(u, Y); }
+        if (z > a) { var q = shape(x, a, t, z - a + 1, u - t + 1); q.ch = ch; SHAPES.push(q); }
+      }); }); });
+    }
+    var q = shape(ctx, x0, y0, w, h), o = { d: new Array(10).fill(0), l: '', bl: 0, bd: 0, p: 0 }, by = {};
+    SHAPES.forEach(function (t) { var s = 0; for (var i = 0; i < q.v.length; i++) s += q.v[i] * t.v[i]; s -= 0.25 * Math.abs(q.r - t.r); if (/\d/.test(t.ch)) { if (s > o.d[+t.ch]) o.d[+t.ch] = s; if (s > o.bd) o.bd = s; } else if (/[a-d]/i.test(t.ch)) { var lc = t.ch.toLowerCase(); by[lc] = Math.max(by[lc] || 0, s); if (s > o.bl) { o.bl = s; o.l = t.ch.toLowerCase(); } } else if (s > o.p) o.p = s; });
+    o.sure = Object.keys(by).every(function (k) { return k === o.l || by[k] < o.bl - 0.05; });      // two letters look alike here: leave it to the owner
+    return o;
+  }
+
+  /* a printed answer key ("1. b  2. c", a table ...) is only numbers and the letters a-d. Read that area once more
+     with nothing else allowed, and put slips in the numbering right, since the numbers simply count up */
+  function readKey(w, cv, A, pg, r) {
+    var em = A.em, s = r.scale, loose = /(?:\b[\dlIOo]{1,3}\s*\W{0,3}\s*[\(\[]?[a-dA-D¢][\)\]]?(?=\W|\d|$)\W*){3}/;
+    var its = pg.items.slice().sort(function (a, b) { return b.y - a.y; }), h = its.filter(function (t) { return BP.KEY_HEAD.test(t.str); }).pop(), first = h ? null : its.filter(function (t) { return /^\W*[\dlI]{1,3}\s*\W{0,2}\s*[a-dA-D¢]/.test(t.str) && !/[\(\s][aA]\s?[\)\]].*[\(\s][bB]\s?[\)\]]/.test(' ' + t.str) && loose.test(t.str) && t.str.replace(/[^A-Za-z]/g, '').length <= 0.75 * t.str.replace(/\s/g, '').length && !/[A-Za-z]{4}/.test(t.str); })[0];
+    if (!h && !first) return Promise.resolve();
+    var topY = h ? h.y - 0.35 * pg.em : first.y + 1.1 * pg.em, under = its.filter(function (t) { return t !== h && t.y < topY; });
+    if (h && !under.length && !A.small.some(function (k) { return k.y0 > (r.H - topY) * s; })) return Promise.resolve();
+    if (under.filter(function (t) { return /[A-Za-z]{4}/.test(t.str); }).length > 0.4 * under.length && under.length > 2) return Promise.resolve();    // answers written out in words
+    var y0 = Math.max(0, Math.round((r.H - topY) * s) - Math.round(0.2 * em)), zh = r.raw.height - y0; if (zh < em) return Promise.resolve();
+    // the original print, not the cleaned one: cleaning can thin out single letters
+    var ctx = r.raw.getContext('2d', { willReadFrequently: true }), zd = ctx.getImageData(0, y0, r.raw.width, zh).data, zb = new Uint8Array(r.raw.width * zh); for (var zi = 0; zi < zb.length; zi++) zb[zi] = 0.299 * zd[zi * 4] + 0.587 * zd[zi * 4 + 1] + 0.114 * zd[zi * 4 + 2] < 150 ? 1 : 0;
+    var inZone = comps(zb, r.raw.width, zh).list.filter(function (k) { if (!k || k.h <= 0.3 * em || k.h > 1.5 * em || k.w > 2.2 * em) return false; k.y0 += y0; k.y1 += y0; return true; }); if (inZone.length < 4) return Promise.resolve();
+    // every character is one spot of ink: line them up in rows (following a slight tilt), then compare shapes
+    inZone = inZone.filter(function (k) { return k.n / ((k.w || 1) * (k.h || 1)) < 0.82 && k.h < 1.5 * em && k.x0 > 0.02 * A.W && k.x1 < 0.98 * A.W; });
+    var rows = []; inZone.sort(function (a, b) { return a.x0 - b.x0; }).forEach(function (k) {
+      var c = (k.y0 + k.y1) / 2, best = null, bd = 0.42 * em; rows.forEach(function (q) { var d = Math.abs(q.c - c); if (d < bd) { bd = d; best = q; } });
+      if (best) { best.c = 0.6 * best.c + 0.4 * c; best.l.push(k); } else rows.push({ c: c, y: c, l: [k] });
+    });
+    rows.sort(function (a, b) { return a.y - b.y; }); rows = rows.slice(0, 80);
+    var out = [], n = 0, prev = null, seen = {};
+    rows.forEach(function (q) {
+      var g = []; q.l.forEach(function (k) {
+        // two digits that touch count as two
+        var parts = k.w > 1.05 * k.h && k.w > 0.55 * em ? [[k.x0, Math.round((k.x0 + k.x1) / 2)], [Math.round((k.x0 + k.x1) / 2) + 1, k.x1]] : [[k.x0, k.x1]];
+        parts.forEach(function (a) { var f = looks(ctx, a[0], k.y0, a[1] - a[0] + 1, k.h); if (f.p > Math.max(f.bd, f.bl) + 0.05) return; f.x0 = a[0]; f.x1 = a[1]; f.y1 = k.y1; g.push(f); });
+      });
+      if (!g.length) return;
+      var put = function (P) { P = P.filter(function (e) { if (!e[1] || seen[e[0]]) { if (!e[1]) seen.miss = 1; return false; } return true; }); if (!P.length) return; P.forEach(function (e) { seen[e[0]] = 1; }); n += P.length; out.push({ str: P.map(function (e) { return e[0] + '. ' + e[1]; }).join('   '), x: g[0].x0 / s, y: r.H - (g[0].y1 - 0.1 * em) / s, w: (g[g.length - 1].x1 - g[0].x0) / s, h: pg.em, conf: 90, key: true }); };
+      // letters standing under a row of numbers
+      if (prev) {
+        var cells = prev.map(function (c) { var b = null; g.forEach(function (f) { var d = Math.abs((f.x0 + f.x1) / 2 - c.x); if (d < 0.8 * em && (!b || d < b.d)) b = { d: d, f: f }; }); return [c.n, b && b.f.bl > 0.5 && b.f.sure ? b.f.l : '', b ? b.f.bl - b.f.bd : -1]; });
+        if (cells.filter(function (c) { return c[1]; }).length >= 0.8 * cells.length) { put(cells.filter(function (c) { return c[1]; })); prev = null; return; }
+        prev = null;
+      }
+      // the numbers go up in equal steps, so the whole row must fit one pattern: "1 b 2 c 3 a", "1 b 5 c 9 a" or "1 2 3 4"
+      var best = null;
+      [true, false].forEach(function (pair) {
+        for (var skip = 0; skip <= (pair ? 2 : 10) && skip < g.length; skip++) for (var s0 = 1; s0 <= 150; s0++) {
+          var f0 = String(s0), sc0 = 0; for (var z = 0; z < f0.length && skip + z < g.length; z++) sc0 += g[skip + z].d[+f0[z]]; if (sc0 / f0.length < 0.42) continue;
+          for (var st = 1; st <= (pair ? 40 : 1); st++) {
+            var at = skip, sum = 0, cnt = 0, P = [], v = s0;
+            while (at < g.length && v < 400) {
+              var str = String(v); if (at + str.length + (pair ? 1 : 0) > g.length) break;
+              var x0q = g[at].x0; for (z = 0; z < str.length; z++, at++) { sum += g[at].d[+str[z]]; cnt++; }
+              var cx = (x0q + g[at - 1].x1) / 2; if (pair) { sum += g[at].bl - Math.max(0, g[at].bd - g[at].bl); cnt++; P.push([v, g[at].sure ? g[at].l : '', g[at].x0]); at++; } else P.push({ n: v, x: cx });
+              v += st; if (P.length === 1 && at >= g.length) break;
+            }
+            var lost = skip + g.length - at, need = pair ? 1 : 3; if (P.length < need || g.length - at > 2) continue;
+            var sc = sum / cnt - 0.05 * lost - 0.001 * st - (pair && P.length < 2 ? 0.03 : 0); if (P.length < 2 && st > 1) break;
+            if (!best || sc > best.sc) best = { sc: sc, P: P, pair: pair };
+          }
+        }
+      });
+      if (!best || best.sc < 0.5) return;
+      if (best.pair && best.P.length === 1 && (best.sc < 0.62 || g.length > String(best.P[0][0]).length + 1)) return;
+      if (best.pair) put(best.P); else prev = best.P;
+    });
+    return Promise.resolve().then(function () {
+      var had = under.reduce(function (a, t) { return a + (BP.PAIRS.test(t.str) ? (t.str.match(/\d{1,3}\W{0,4}[a-dA-D]/g) || []).length : 0); }, 0);
+      if (n >= 3 && n >= had) { pg.items = pg.items.filter(function (t) { return under.indexOf(t) < 0; }).concat(out); }
+    });
+  }
+
   /* a page photographed sideways: when almost nothing is readable, try the other three directions on a small copy */
   function upright(w, doc, pg) {
     return w.setParameters({ tessedit_pageseg_mode: '6' }).then(function () { return renderPage(doc, pg.num, 2100); }).then(function (r) {
@@ -608,7 +705,7 @@
               pg.items = []; lines.forEach(function (l) { splitLine(l, A.em).forEach(function (part) { var it = lineToItem(part, r.scale, r.H, A.em); if (it) pg.items.push(it); }); });
               pg.ocr = true; pg.imgScale = r.scale;
               return recover(w, r.cv, A, pg, r);
-            }).then(function () {
+            }).then(function () { pg.em = A.em / r.scale; return readKey(w, r.cv, A, pg, r); }).then(function () { r.raw.width = r.raw.height = 0; r.raw = null; }).then(function () {
               pg.em = A.em / r.scale;
               pg.items = dedupe(pg.items, pg.em).filter(function (t) { return !(t.w < 2.2 * pg.em && (t.x > 0.955 * r.W || t.x + t.w < 0.035 * r.W)); });   // the table or shadow beside the sheet
               pg.look = A;
@@ -620,7 +717,7 @@
       }
       return Promise.all(ws.map(run));
     }).then(function () { letterLabels(todo); todo.forEach(function (p) { if (p.ocr) repairLabels(p, p.em); }); renumber(todo); todo.forEach(function (p) { if (p.ocr) repairLabels(p, p.em); }); renumber(todo);
-      todo.forEach(function (p) { if (!p.look) return; p.items = p.items.filter(function (t) { return t.str !== '?'; }); finish(p.look, itemBoxes(p.items, p.look.scale, p.look.PH)); }); return todo.map(function (p) { return p.num; }); });
+      todo.forEach(function (p) { if (!p.look) return; p.items = p.items.filter(function (t) { return t.str !== '?'; }).concat(p.keyItems || []); finish(p.look, itemBoxes(p.items, p.look.scale, p.look.PH)); }); return todo.map(function (p) { return p.num; }); });
   }
 
   /* ---------- pixel pass: what is around every option ---------- */
@@ -673,7 +770,7 @@
           var old = P[o.k]; if (old) { f.hl = Math.max(f.hl, old.hl); f.col = Math.max(f.col, old.col); f.ul = Math.max(f.ul, old.ul); f.ev = f.ev.concat(old.ev || []); }
           P[o.k] = f;
         });
-        if (r) r.cv.width = r.cv.height = 0; pg.seen = A.marks; pg.look = null;
+        if (r) { r.cv.width = r.cv.height = 0; if (r.raw) r.raw.width = r.raw.height = 0; } pg.seen = A.marks; pg.look = null;
       }).then(step);
     }
     return step();
