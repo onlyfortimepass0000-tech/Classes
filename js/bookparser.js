@@ -142,6 +142,10 @@
     });
     return n;
   }
+  // the words above an answer key, and lines such as "1. b  2. (c)  3-A"
+  const KEY_HEAD = /^\W*(?:(?:the\s+)?(?:correct\s+)?ans(?:wer)?s?\s*\.?\s*keys?|(?:correct\s+)?answers|solutions|key|key\s+to\s.{0,40}|answers?\s*[&and]*\s*(?:key|explanations?))\b\W*(?:\(.{0,40}\)|(?:for|to|of)\s.{0,40}|section\s+\w+)?\W*$/i;
+  const PAIR = '\\d{1,3}\\s*[.):=\\-\\u2013\\u2014]*\\s*[\\(\\[]?[a-dA-D][\\)\\]]?(?![A-Za-z0-9])', PAIRS = new RegExp('^\\W*(?:' + PAIR + '\\s*[.,;|/]?\\s*)+$');
+  function pairsOf(t) { if (!PAIRS.test(t)) return []; const re = /(\d{1,3})\s*[.):=\-\u2013\u2014]*\s*[\(\[]?([a-dA-D])[\)\]]?(?![A-Za-z0-9])/g, o = []; let m; while ((m = re.exec(t))) o.push([+m[1], m[2].toLowerCase()]); return o; }
   function parse(pages) {
     const warnings = [], report = { pages: pages.length, textChars: 0 };
     // lines per page
@@ -175,10 +179,11 @@
     const ends = []; perPage.forEach(pp => pp.lines.forEach(l => { if (l.text.length > 25) ends.push(l.endX); }));
     ends.sort((a, b) => a - b); const rightEdge = ends.length ? ends[Math.floor(ends.length * 0.97)] : 0;
 
-    const blocks = [], keyEntries = [], keyPlain = [];
+    const keyNotes0 = [], blocks = [], keyEntries = [], keyPlain = [];
     let mode = 'q', section = { kind: null, marks: null, title: '' }, cur = null, lastN = 0;
     const segs = {}; // page -> [{y, block}]
     let colNow = null; const addSeg = (page, y, block) => (segs[page] = segs[page] || []).push({ y, block, x0: colNow.x0, x1: colNow.x1 });
+    let keyTop = false, keyRow = null; const keyLast = () => (lastN || Infinity);
     let keyPageStart = null, restart = false, off = 0, keySec = 0, keyRaw = 0; const offs = [0]; let matchSkip = false, matched = 0;
 
     for (const pp of perPage) {
@@ -188,24 +193,35 @@
         // "Q1." / "Question 1:" / "1," (scan slip) are all read as "1."
         if (mode === 'q') l.text = l.text.replace(/^\s*Q(?:uestion|ues?|n)?\s*[.:\-]?\s*(?:no\s*\.?\s*)?(\d{1,3})\s*[.):,\-]?\s+(?=\S)/i, '$1. ').replace(/^\s*(\d{1,3})\s?[,:;]\s+(?=\S)/, '$1. ');
         const t = l.text.trim();
-        if (/^\W*(?:answer\s*keys?|answers|solutions|key\s+to\s.{0,40}|answers?\s*[&and]*\s*(?:key|explanations?))\W*$/i.test(t) && mode === 'q' && lastN) { mode = 'key'; keyPageStart = pp.p.num; cur = null; continue; }
+        if (KEY_HEAD.test(t) && mode === 'q') { mode = 'key'; keyTop = !lastN; if (!keyTop) keyPageStart = pp.p.num; cur = null; keyRow = null; continue; }
+        // a key without a heading: a line of nothing but "1. B  2. C ..." for questions already read
+        if (mode === 'q' && lastN >= 2) { const pr = pairsOf(t); if (pr.length >= 3 && pr.every(x => x[0] <= lastN) && pr[1][0] !== pr[0][0]) { mode = 'key'; keyPageStart = pp.p.num; cur = null; keyRow = null; } }
+        if (mode === 'key' && keyTop && !PAIRS.test(t) && (/^(?:Q\S{0,8}?\s*[.:\-]?\s*)?1\s*[.):]\s+\S.{8,}/i.test(t) || /(multiple[\s-]*choice|^section\b)/i.test(t))) { mode = 'q'; keyTop = false; keyRaw = 0; }
         if (mode === 'key') {
           if (/^(s\.?\s*no\.?)?\s*expected\s*answers?$/i.test(t) || /^s\.?\s*no\.?$/i.test(t)) continue;
           const keyN = raw => { if (raw <= keyRaw && raw === 1 && keySec + 1 < offs.length) keySec++; keyRaw = raw; return raw + offs[keySec]; };
-          // compact key lines such as "1. B   2. (a)   3-C   4) D" — several answers on one line
-          if (/^(\s*\d{1,3}\s*[.):\-\u2013\u2014]*\s*\(?[a-dA-D]\)?\s*[,;|]?)+$/.test(t) && (t.match(/\d{1,3}\s*[.):\-\u2013\u2014]*\s*\(?[a-dA-D]\)?/g) || []).length >= 2) {
-            const re = /(\d{1,3})\s*[.):\-\u2013\u2014]*\s*\(?([a-dA-D])\)?/g; let mm;
-            while ((mm = re.exec(t))) keyEntries.push({ n: keyN(+mm[1]), lines: [Object.assign({}, l, { text: mm[2] })], tag: null });
-            continue;
+          // compact key lines such as "1. B   2. (a)   3-C   4) D" — one or several answers on a line, in any order
+          const prs = pairsOf(t);
+          if (prs.length) { prs.forEach(x => { const n = keyN(x[0]); if (n <= keyLast()) keyEntries.push({ n, lines: [Object.assign({}, l, { text: prs.length === 1 ? t.replace(/^\W*\d{1,3}\s*[.):=\-\u2013\u2014]*\s*/, '') : x[1] })], tag: null }); }); keyRow = null; continue; }
+          // a table: one row of question numbers, the answers in the row below
+          const nums = t.replace(/^\W*(?:q(?:uestions?|ues|s)?\s*\.?\s*(?:nos?\.?|numbers?)?|s\.?\s*nos?\.?|nos?\.?)\W*/i, '').split(/[\s|,\[\]]+/).filter(Boolean);
+          if (nums.length >= 3 && nums.every(x => /^\d{1,3}[.)]?$/.test(x)) && nums.every((x, k) => !k || parseInt(x, 10) === parseInt(nums[k - 1], 10) + 1)) { keyRow = nums.map(x => parseInt(x, 10)); continue; }
+          if (keyRow) {
+            const as = t.replace(/^\W*(?:correct\s+)?(?:ans(?:wers?)?|options?|key)\b\W*/i, '').split(/[\s|,\[\]()]+/).filter(Boolean);
+            if (as.length === keyRow.length && as.every(x => /^[a-dA-D][.)]?$/.test(x))) { keyRow.forEach((r, k) => { const n = keyN(r); if (n <= keyLast()) keyEntries.push({ n, lines: [Object.assign({}, l, { text: as[k][0].toLowerCase() })], tag: null }); }); keyRow = null; continue; }
+            if (as.length >= 3 && as.filter(x => /^[a-dA-D8@6][.)]?$/.test(x)).length >= 0.7 * as.length) { keyNotes0.push('Some answers in the answer-key table could not be read. Please fill in the blank ones.'); keyRow = null; continue; }
           }
-          const km = t.match(/^(\d{1,3})\s*[.)]\s+(.*)$/) || t.match(/^(\d{1,3})\s*[.)]$/) || t.match(/^(\d{1,3})\s+(\(?[a-dA-D]\)(?:\s.*)?)$/);
+          const km = t.match(/^(\d{1,3})\s*[.)]\s*(\([a-dA-D]\).*)$/) || t.match(/^(\d{1,3})\s*[.)]\s+(.*)$/) || t.match(/^(\d{1,3})\s*[.)]$/) || t.match(/^(\d{1,3})\s+(\(?[a-dA-D]\)(?:\s.*)?)$/);
           { const kp = t.match(/^[\(\[]\s*([a-dA-D])\s*[\)\]]/); if (kp) keyPlain.push(l); }
           const kn = km ? (+km[1] === 1 && keyRaw > 1 && keySec + 1 < offs.length ? 1 + offs[keySec + 1] : +km[1] + offs[keySec]) : 0;
-          if (km && kn > (keyEntries.length ? keyEntries[keyEntries.length - 1].n : 0) && kn <= lastN) {
+          const lastE = keyEntries[keyEntries.length - 1];
+          if (lastE && lastE.prov && km && kn <= lastE.n) { const x = keyEntries.pop(); keyEntries[keyEntries.length - 1].lines.push(...x.lines); }
+          if (km && kn > (keyEntries.length ? keyEntries[keyEntries.length - 1].n : 0) && kn <= keyLast()) {
             const e = { n: keyN(+km[1]), lines: [], tag: null };
             if (km[2]) e.lines.push(Object.assign({}, l, { text: km[2] }));
             keyEntries.push(e);
-          } else if (keyEntries.length) keyEntries[keyEntries.length - 1].lines.push(l);
+          } else if (lastE && /^[\(\[]\s*[a-dA-D]\s*[\)\]]\s*\S/.test(t) && lastE.lines.length && lastE.n < keyLast()) keyEntries.push({ n: lastE.n + 1, lines: [l], tag: null, prov: true });   // its number was not readable
+          else if (keyEntries.length) keyEntries[keyEntries.length - 1].lines.push(l);
           continue;
         }
         // headings
@@ -299,7 +315,7 @@
     }
 
     /* ---- answer key ---- */
-    const byN = {}; questions.forEach(q => (byN[q.num] = q)); const keyNotes = [];
+    const byN = {}; questions.forEach(q => (byN[q.num] = q)); const keyNotes = keyNotes0;
     // the key's number column was unreadable (scan): the answers still stand in order, one per MCQ
     if (keyPlain.length > 2 && keyEntries.length < 0.5 * keyPlain.length) { const mq = questions.filter(q => q.kind === 'mcq'); if (mq.length === keyPlain.length) { keyEntries.length = 0; mq.forEach((q, i) => keyEntries.push({ n: q.num, lines: [keyPlain[i]], tag: null })); keyNotes.push('The question numbers in the answer key were hard to read, so I matched the answers in order. Please check a few.'); } }
     for (const e of keyEntries) {
@@ -307,7 +323,7 @@
       const maxEnd = rightEdge;
       const txt = clean(joinLines(e.lines, maxEnd));
       if (q.kind === 'mcq') {
-        const m = txt.match(/^\(?\s*([a-dA-D])\s*\)?(?:[\s.:]+(.*))?$/s);
+        const m = (txt.match(/^\(\s*([a-dA-D])\s*\)\s*(.*)$/s) || txt.match(/^\(?\s*([a-dA-D])\s*\)?(?:[\s.:]+(.*))?$/s));
         const cv = q.conv && txt.match(/^\(?\s*([1-4]|iv|i{1,3})\s*[).]?(?:\s|$)/i);
         if (cv) q.answer = /\d/.test(cv[1]) ? 'abcd'[cv[1] - 1] : 'abcd'[['i', 'ii', 'iii', 'iv'].indexOf(cv[1].toLowerCase())];
         else if (m) { q.answer = m[1].toLowerCase(); q.answerText = (m[2] || '').trim().replace(/^[-\u2013\u2014]\s+/, ''); }
@@ -457,8 +473,8 @@
         Object.keys(q.options).forEach(k => { if (/(^|\s)[a-dA-D][.)]\s*\S/.test(q.options[k]) && Object.keys(q.options).some(o => o !== k && o > k && new RegExp('(^|\\s)' + o + '[.)]', 'i').test(q.options[k]))) issues.push('Q' + q.num + ': option ' + k.toUpperCase() + ' seems to contain the next option as well — please check.'); });
         let ans = '', src = '';
         if (mk && key) {
-          ans = mk; src = 'mark';
-          if (mk !== key) issues.push('Q' + q.num + ': the answer key says (' + key + ') but the marked option is (' + mk + ') — please confirm the right answer.');
+          ans = key; src = 'key';                                     // a printed key is the authority, a tick may be a student's
+          if (mk !== key) issues.push('Q' + q.num + ': the answer key says (' + key + ') but (' + mk + ') is marked on the paper. I used the answer key, please confirm.');
         } else if (mk) { ans = mk; src = 'mark'; }
         else if (key) { ans = key; src = 'key'; }
         else if (q.markCandidates && q.markCandidates.length === 1 && !mk) issues.push('Q' + q.num + ': (' + q.markCandidates[0] + ') looks marked, but not all options could be read. Please confirm.');
@@ -575,5 +591,5 @@
     }
     return pages;
   }
-  return { splitColumns, parse, finalize, applyPixel, decidePixel, buildLines, parseRange, extractPages, TAG_RE };
+  return { splitColumns, KEY_HEAD, PAIRS, parse, finalize, applyPixel, decidePixel, buildLines, parseRange, extractPages, TAG_RE };
 });
