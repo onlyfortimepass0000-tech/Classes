@@ -11,12 +11,12 @@
 
   /* ---------- 1. items -> visual lines ---------- */
   function buildLines(items, pageNum) {
-    const its = items.filter(i => i.str && i.str.length).map(i => ({ str: i.str, x: i.x, y: i.y, w: i.w || 0, h: i.h || 0 }));
+    const its = items.filter(i => i.str && i.str.length).map(i => ({ str: i.str, x: i.x, y: i.y, w: i.w || 0, h: i.h || 0, conf: i.conf }));
     its.sort((a, b) => b.y - a.y || a.x - b.x);
     const rows = [];
     for (const it of its) {
       let row = null;
-      for (let k = rows.length - 1; k >= 0 && k >= rows.length - 3; k--) if (Math.abs(rows[k].y - it.y) <= 3) { row = rows[k]; break; }
+      for (let k = rows.length - 1; k >= 0 && k >= rows.length - 3; k--) if (Math.abs(rows[k].y - it.y) <= Math.max(3, 0.28 * (it.h || 0))) { row = rows[k]; break; }
       if (!row) { row = { y: it.y, items: [] }; rows.push(row); }
       row.items.push(it);
     }
@@ -45,18 +45,33 @@
         endX = k >= 0 ? row.items[k].x + row.items[k].w : row.items[0].x;
         text = text.slice(0, text.length - m[0].length).replace(/[ \t]+$/, '');
       }
-      lines.push({ page: pageNum, y: row.y, x: row.items[0].x, endX, text, tag, cx0, cx1, h: row.items.reduce((m, it) => Math.max(m, it.h || 0), 0) });
+      lines.push({ page: pageNum, y: row.y, x: row.items[0].x, endX, text, tag, cx0, cx1, conf: row.items.reduce((m, it) => Math.min(m, it.conf === undefined || !/[A-Za-z0-9]/.test(it.str) ? 100 : it.conf), 100), h: row.items.reduce((m, it) => Math.max(m, it.h || 0), 0) });
     }
     return lines.filter(l => l.text.trim() || l.tag);
   }
 
   /* "a. POP     b. OOP     c. POP & OOP     d. None" printed on ONE line -> one pseudo-line per option */
+  // a page printed in two columns: returns [left items, right items] (null for an ordinary page)
+  function splitColumns(items, width) {
+    const its = items.filter(i => i.str && i.str.trim()); if (its.length < 6) return null;
+    const starts = its.filter(i => /^\s*(?:Q\S{0,8}\s*)?\d{1,3}\s?[.)]/.test(i.str)).map(i => ({ x: i.x, n: +/\d+/.exec(i.str)[0] }));
+    const R = starts.filter(s => s.x > width * 0.42 && s.x < width * 0.72); if (!R.length) return null;
+    const rx = R.map(s => s.x).sort((a, b) => a - b)[Math.floor(R.length / 2)], cut = Math.min.apply(null, R.filter(s => Math.abs(s.x - rx) < width * 0.04).map(s => s.x)) - width * 0.012;
+    const right = R.filter(s => Math.abs(s.x - rx) < width * 0.04), left = starts.filter(s => s.x < width * 0.35);
+    if (!left.length || !right.some(r => left.some(l => r.n > l.n))) return null;
+    // options printed in a grid also stand on the right, but a real column of questions has its own (a) for every (b)
+    const lab = k => its.filter(i => i.x >= cut && new RegExp('^\\s*[\\(\\[]?\\s*' + k + '\\s?[.)\\]]', 'i').test(i.str)).length;
+    if (lab('b') + lab('d') > 0 && lab('a') < 0.5 * Math.max(lab('b'), lab('d'))) return null;
+    const cross = its.filter(i => i.x < cut - 2 && i.x + i.w > cut + 6), top = Math.max.apply(null, its.filter(i => Math.abs(i.x - rx) < width * 0.04 && /^\s*(?:Q\S{0,8}\s*)?\d/.test(i.str)).map(i => i.y));
+    if (cross.filter(i => i.y <= top + 3).length > Math.max(1, its.length * 0.04)) return null;
+    return [items.filter(i => i.x < cut || cross.includes(i)), items.filter(i => i.x >= cut)].map((g, k) => Object.assign(g, { x0: k ? cut : -1e9, x1: k ? 1e9 : cut }));
+  }
   function splitInline(l) {
     if (!l.cx0 || !l.text) return [l];
-    const re = /(?:^|\s)([a-dA-D])[.)]\s*(?=\S)/g, hits = []; let m;
-    while ((m = re.exec(l.text))) hits.push({ k: m[1].toLowerCase(), at: m.index + (m[0].length - m[0].trimStart().length), tight: !/\s$/.test(m[0]) });
+    const re = /(?:^|\s)(?:[\(\[\{]\s*)?([a-dA-D])\s?[.)\]}]\s*(?=\S)/g, hits = []; let m;
+    while ((m = re.exec(l.text))) hits.push({ k: m[1].toLowerCase(), at: m.index + (m[0].length - m[0].trimStart().length), tight: !/\s$/.test(m[0]) && !/[\(\[\{]/.test(m[0]) });
     // keep a run of consecutive labels (a, b, c, d); a label glued to its text ("B./**x") only counts right after its previous label
-    const run = []; hits.forEach(h => { const last = run[run.length - 1]; if (!last) { if (!h.tight) run.push(h); } else if (h.k.charCodeAt(0) === last.k.charCodeAt(0) + 1) run.push(h); });
+    const run = []; hits.forEach(h => { const last = run[run.length - 1]; if (!last) { if (!h.tight) run.push(h); } else if (h.k.charCodeAt(0) === last.k.charCodeAt(0) + 1 || (hits.length === 2 && !h.tight && /ac|bd/.test(last.k + h.k))) run.push(h); });
     if (run.length < 2) return [l];
     return run.map((h, i) => {
       const from = h.at, to = i + 1 < run.length ? run[i + 1].at : l.text.length;
@@ -94,7 +109,7 @@
   function parse(pages) {
     const warnings = [], report = { pages: pages.length, textChars: 0 };
     // lines per page
-    const perPage = pages.map(p => ({ p, lines: buildLines(p.items, p.num) }));
+    const perPage = []; pages.forEach(p => { const c = splitColumns(p.items, p.width); (c || [Object.assign(p.items, { x0: -1e9, x1: 1e9 })]).forEach(g => perPage.push({ p, x0: g.x0, x1: g.x1, lines: buildLines(g, p.num) })); });
     perPage.forEach(pp => pp.lines.forEach(l => (report.textChars += l.text.length)));
     report.scanned = perPage.filter(pp => pp.lines.reduce((a, l) => a + l.text.length, 0) > 80).length < Math.max(1, pages.length * 0.3); // hardly any readable text
     // drop repeating headers / footers (only in the top / bottom strip of the page)
@@ -113,7 +128,7 @@
         if (pages.length < 5) return true;
         const k = l.text.replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
         if ((l.y > H * 0.92 || l.y < H * 0.08) && seen[k] >= need) return false;       // running header / footer
-        if (k && k.length < 60 && !/^[\(\[{]/.test(k) && gseen[k] >= need) return false; // repeated table header such as "S.No Questions"
+        if (k && k.length < 60 && !/^(?:[\(\[{]|[a-dA-D]\s*[.)\]])/.test(k) && !/^(?:Q\D{0,8})?#\s*[.)]/i.test(k) && gseen[k] >= need) return false; // repeated table header such as "S.No Questions"
         return true;
       });
     });
@@ -121,16 +136,18 @@
     const ends = []; perPage.forEach(pp => pp.lines.forEach(l => { if (l.text.length > 25) ends.push(l.endX); }));
     ends.sort((a, b) => a - b); const rightEdge = ends.length ? ends[Math.floor(ends.length * 0.97)] : 0;
 
-    const blocks = [], keyEntries = [];
+    const blocks = [], keyEntries = [], keyPlain = [];
     let mode = 'q', section = { kind: null, marks: null, title: '' }, cur = null, lastN = 0;
     const segs = {}; // page -> [{y, block}]
-    const addSeg = (page, y, block) => (segs[page] = segs[page] || []).push({ y, block });
+    let colNow = null; const addSeg = (page, y, block) => (segs[page] = segs[page] || []).push({ y, block, x0: colNow.x0, x1: colNow.x1 });
     let keyPageStart = null;
 
     for (const pp of perPage) {
-      const H = pp.p.height;
+      const H = pp.p.height; colNow = pp;
       if (cur && mode === 'q') addSeg(pp.p.num, H + 5, cur); // continuation from previous page
       for (const l of pp.lines) {
+        // "Q1." / "Question 1:" / "1," (scan slip) are all read as "1."
+        if (mode === 'q') l.text = l.text.replace(/^\s*Q(?:uestion|ues?|n)?\s*[.:\-]?\s*(?:no\s*\.?\s*)?(\d{1,3})\s*[.):,\-]?\s+(?=\S)/i, '$1. ').replace(/^\s*(\d{1,3})\s?[,:;]\s+(?=\S)/, '$1. ');
         const t = l.text.trim();
         if (/^answer\s*keys?\W*$/i.test(t) && mode === 'q') { mode = 'key'; keyPageStart = pp.p.num; cur = null; continue; }
         if (mode === 'key') {
@@ -142,6 +159,7 @@
             continue;
           }
           const km = t.match(/^(\d{1,3})\s*[.)]\s+(.*)$/) || t.match(/^(\d{1,3})\s*[.)]$/) || t.match(/^(\d{1,3})\s+(\(?[a-dA-D]\)(?:\s.*)?)$/);
+          { const kp = t.match(/^[\(\[]\s*([a-dA-D])\s*[\)\]]/); if (kp) keyPlain.push(l); }
           if (km && +km[1] > (keyEntries.length ? keyEntries[keyEntries.length - 1].n : 0) && +km[1] <= lastN) {
             const e = { n: +km[1], lines: [], tag: null };
             if (km[2]) e.lines.push(Object.assign({}, l, { text: km[2] }));
@@ -165,15 +183,20 @@
         let start = sm ? { n: +sm[1], topic: sm[2].slice(1, -1).trim(), rest: sm[3] } : null;
         if (!start) {
           const m2 = t.match(/^(\d{1,3})\s*[.)]\s+(\S.*)$/);
+          const optsSeen = cur ? cur.lines.filter(x => /(?:^|\s)[\(\[]?[a-dA-D]\s?[.)\]]/.test(x.text)).length : 0;
           if (m2 && +m2[1] === lastN + 1) start = { n: +m2[1], topic: '', rest: m2[2] };
+          // one unreadable number must not swallow all the questions after it
+          else if (m2 && cur && +m2[1] > lastN && +m2[1] <= lastN + 4 && optsSeen && Math.abs(l.x - cur.x0) < Math.max(14, 1.2 * (l.h || 0))) start = { n: +m2[1], topic: '', rest: m2[2] };
         }
         if (start && start.n >= 1 && start.n <= lastN + 6 && start.n > lastN - 0) {
-          cur = { n: start.n, topic: start.topic, section: Object.assign({}, section), lines: [], tag: l.tag || null, pages: new Set([pp.p.num]) };
+          cur = { n: start.n, x0: l.x, topic: start.topic, section: Object.assign({}, section), lines: [], tag: l.tag || null, pages: new Set([pp.p.num]) };
           if (start.rest) cur.lines.push(Object.assign({}, l, { text: start.rest }));
           if (start.n !== lastN + 1) warnings.push('Question numbering jumps from ' + lastN + ' to ' + start.n + '.');
           lastN = start.n; blocks.push(cur); addSeg(pp.p.num, l.y + 12, cur);
           continue;
         }
+        const am = cur && t.match(/^[\(\[]?\s*(?:correct\s+)?(?:ans(?:wer)?|key|correct\s+option)\s*(?:is|key)?\s*[.:\-\u2013=\s\)\]]*\s*(?:option\s*)?[\(\[\{]?\s*([a-dA-D])(?:\s*[\)\]\}.]|\s*$|\s+(?=\S))/i);
+        if (am && cur.section.kind !== 'written') { cur.inlineKey = am[1].toLowerCase(); continue; }
         if (cur) { cur.lines.push(l); if (l.tag) cur.tag = l.tag; cur.pages.add(pp.p.num); }
       }
     }
@@ -191,13 +214,13 @@
       const expanded = [];
       for (const l of b.lines) { if (isMcqSection) splitInline(l).forEach(x => expanded.push(x)); else expanded.push(l); }
       for (const l of expanded) {
-        const om = isMcqSection ? l.text.trim().match(/^(?:[^\w\(\[\{]{0,3}|[vVxX]\s)\s*[\(\[\{]\s*([a-dA-D])\s*[\)\]\}]\s*(.*)$/) || l.text.trim().match(l.inline ? /^([a-dA-D])\s*[\)\].:]\s*(.*)$/ : /^([a-dA-D])\s*[\)\].:]\s+(.*)$/) : null;
+        const om = isMcqSection ? l.text.trim().match(/^(?:[^\w\(\[\{]{0,3}|[vVxX]\s)\s*[\(\[\{]\s*([a-dA-D])\s*[\)\]\}]\s*(.*)$/) || l.text.trim().match(l.inline ? /^([a-dA-D])\s*[\)\].:]\s*(.*)$/ : /^([a-dA-D])(?:\s*[\)\].:]\s+|\s?\)\s*|\.(?=\d))(.*)$/) : null;
         if (om && (order.length === 0 ? om[1].toLowerCase() === 'a' : true)) {
           lastOpt = om[1].toLowerCase(); if (!opts[lastOpt]) order.push(lastOpt);
           let ot = om[2];
           if (TICK_RE.test(ot)) { (glyph = glyph || {})[lastOpt] = true; ot = ot.replace(TICK_RE, '').trim(); }
           opts[lastOpt] = [Object.assign({}, l, { text: ot })];
-        } else if (lastOpt && (() => { const pv = opts[lastOpt][opts[lastOpt].length - 1]; return pv.page === l.page && (pv.y - l.y > 2.6 * Math.max(pv.h || 0, 9) || /^\s*(chapter|unit|section|topic|part)\b/i.test(l.text) || l.x > pv.x + 60); })()) {
+        } else if (lastOpt && (() => { const pv = opts[lastOpt][opts[lastOpt].length - 1]; return pv.page === l.page && (pv.y - l.y > 2.6 * Math.max(pv.h || 0, 9) || /^\s*(chapter|unit|section|topic|part)\b/i.test(l.text) || l.x > pv.x + Math.max(60, 5 * (pv.h || 0))); })()) {
           // far below the last option: a heading or note, not part of the option
         } else if (lastOpt) { if (TICK_RE.test(l.text)) { (glyph = glyph || {})[lastOpt] = true; opts[lastOpt].push(Object.assign({}, l, { text: l.text.replace(TICK_RE, '').trim() })); } else opts[lastOpt].push(l); }
         else stemLines.push(l);
@@ -213,12 +236,16 @@
         q.options = {}; ['a', 'b', 'c', 'd'].forEach(k => { if (opts[k]) q.options[k] = clean(joinLines(opts[k], maxEnd)); });
       }
       if (isMcq) { q._geo = {}; order.forEach(k => { q._geo[k] = opts[k].map(l => ({ page: l.page, x: l.x, endX: l.endX, y: l.y, h: l.h })); }); q._glyph = glyph || {}; }
+      if (isMcq && b.inlineKey && opts[b.inlineKey]) q.answer = b.inlineKey;
+      if (b.lines.some(l => l.conf < 58)) q.unclear = true;
       q._b = b;
       questions.push(q);
     }
 
     /* ---- answer key ---- */
     const byN = {}; questions.forEach(q => (byN[q.num] = q)); const keyNotes = [];
+    // the key's number column was unreadable (scan): the answers still stand in order, one per MCQ
+    if (keyPlain.length > 2 && keyEntries.length < 0.5 * keyPlain.length) { const mq = questions.filter(q => q.kind === 'mcq'); if (mq.length === keyPlain.length) { keyEntries.length = 0; mq.forEach((q, i) => keyEntries.push({ n: q.num, lines: [keyPlain[i]], tag: null })); keyNotes.push('The question numbers in the answer key were hard to read, so I matched the answers in order. Please check a few.'); } }
     for (const e of keyEntries) {
       const q = byN[e.n]; if (!q) continue;
       const maxEnd = rightEdge;
@@ -252,7 +279,7 @@
         if (pages.length >= 5 && isz[Math.round(im.w / 4) + 'x' + Math.round(im.h / 4)] >= Math.max(3, pages.length * 0.3)) return; // same picture on many pages = watermark / logo
         imagesTotal++;
         if (keyPageStart !== null && p.num >= keyPageStart) { imagesInKey++; return; }
-        const s = (segs[p.num] || []).slice().sort((a, b) => b.y - a.y);
+        const s = (segs[p.num] || []).filter(g => im.x + im.w / 2 >= g.x0 && im.x + im.w / 2 < g.x1).sort((a, b) => b.y - a.y);
         const cy = im.y + im.h / 2;
         let owner = null;
         for (let k = 0; k < s.length; k++) { const bottom = k + 1 < s.length ? s[k + 1].y : -1; if (cy <= s[k].y && cy > bottom) { owner = s[k].block; break; } }
@@ -306,31 +333,49 @@
   // pixel evidence from a scanned page -> which option is marked
   function decidePixel(pix) {
     const ks = Object.keys(pix); if (ks.length < 2) return { answer: '', cands: [] };
+    const none = { answer: '', cands: [] }, others = (k, f) => ks.filter(x => x !== k).map(x => pix[x][f] || 0), top = (k, f) => Math.max.apply(null, others(k, f));
     const med = a => { const v = a.slice().sort((x, y) => x - y); return v.length ? v[Math.floor(v.length / 2)] : 0; };
-    const coloured = ks.filter(k => pix[k].col >= 0.5 && ks.every(x => x === k || (pix[x].col || 0) < 0.25));
+    const coloured = ks.filter(k => pix[k].col >= 0.5 && top(k, 'col') < 0.25);
     if (coloured.length === 1) return { answer: coloured[0], cands: [coloured[0]], via: 'colour' };   // the right answer printed in a different colour
-    const sc = {}, via = {};
-    ks.forEach(k => {
-      const o = pix[k], oth = ks.filter(x => x !== k), mx = f => Math.max.apply(null, oth.map(x => pix[x][f]).concat([0]));
-      const c = [
-        ['colour', o.col >= 0.5 && mx('col') < 0.25 ? 3 + o.col : 0],
-        ['highlight', o.hl >= 0.22 && o.hl >= mx('hl') + 0.15 ? o.hl / 0.22 : 0],
-        ['underline', o.ul >= 0.4 && o.ul >= mx('ul') + 0.25 ? 1 + (o.ul - 0.4) : 0],
-        ['tick', o.ink >= 0.12 && o.ink >= 2 * mx('ink') + 0.04 ? o.ink / 0.12 : 0],
-        ['circle', o.lab - med(oth.map(x => pix[x].lab)) >= 0.03 ? (o.lab - med(oth.map(x => pix[x].lab))) / 0.03 : 0]
-      ].sort((a, b) => b[1] - a[1]);
-      sc[k] = c[0][1]; via[k] = c[0][0];
+    // hand-made strokes. The same shape on (nearly) every option is a printed bullet, box or circle
+    const ev = {}; ks.forEach(k => (ev[k] = (pix[k].ev || []).slice()));
+    ['tick', 'ring', 'under'].forEach(t => {
+      const have = ks.filter(k => ev[k].some(e => e.t === t)); if (have.length < Math.max(3, ks.length - 1)) return;
+      const m = med(have.map(k => Math.min.apply(null, ev[k].filter(e => e.t === t).map(e => e.s))));
+      have.forEach(k => { const j = ev[k].findIndex(e => e.t === t && e.s < m * 1.3); if (j >= 0) ev[k].splice(j, 1); });
     });
-    const order = ks.filter(k => sc[k] > 0).sort((a, b) => sc[b] - sc[a]);
-    if (!order.length) return { answer: '', cands: [] };
-    if (order.length === 1 || sc[order[0]] >= 1.6 * sc[order[1]]) return { answer: order[0], cands: [order[0]], via: via[order[0]] };
-    return { answer: '', cands: order.slice(0, 3), via: '' };
+    const sc = {}, via = {}, name = { ring: 'circle', under: 'underline', tick: 'tick' };
+    ks.forEach(k => {
+      let best = 0, v = '';
+      ev[k].forEach(e => { const w = Math.min(1.6, 0.6 + e.s / 2) * (1.25 - 0.3 * Math.min(2.6, e.c)); if (w > best) { best = w; v = name[e.t]; } });
+      const o = pix[k];
+      if (o.hl >= 0.2 && o.hl >= 2.5 * top(k, 'hl') + 0.15) { const w = 0.6 + o.hl; if (w > best) { best = w; v = 'highlight'; } }
+      sc[k] = Math.max(0, best); via[k] = v;
+    });
+    const order = ks.filter(k => sc[k] > 0.15).sort((a, b) => sc[b] - sc[a]);
+    if (order.length) {
+      if (order.length === 1 || sc[order[0]] >= 1.7 * sc[order[1]]) return { answer: order[0], cands: [order[0]], via: via[order[0]] };
+      return { answer: '', cands: order.slice(0, 3), via: '' };
+    }
+    if (pix[ks[0]].dig) return none;
+    const F = ks.filter(k => pix[k].fat); if (F.length === 1 && ks.length >= 3) return { answer: F[0], cands: F, via: 'tick' };
+    // a stroke melted into the print: compare the four options with each other
+    const u = ks.filter(k => pix[k].ul >= 0.34 && pix[k].ul >= 2.2 * top(k, 'ul') && pix[k].ul >= top(k, 'ul') + 0.2); if (u.length === 1) return { answer: u[0], cands: u, via: 'underline' };
+    const L = ks.filter(k => pix[k].lab >= 1.42 * med(others(k, 'lab')) && pix[k].lab >= 1.22 * top(k, 'lab')); if (L.length === 1 && ks.length >= 3) return { answer: L[0], cands: L, via: 'tick' };
+    return none;
   }
   function applyPixel(res) {
+    const cnt = {}; res.questions.forEach(q => { if (q.options) { const n = Object.keys(q.options).length; cnt[n] = (cnt[n] || 0) + 1; } });
+    const usual = +Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || 0;
+    const side = { L: 0, R: 0 }, all = f => res.questions.forEach(q => q._pix && Object.keys(q._pix).forEach(k => (q._pix[k].ev || []).forEach(f)));
+    all(e => { if (!e.x && e.side) side[e.side]++; });
+    const n = side.L + side.R, habit = n >= 4 && side.L >= 0.8 * n ? 'L' : n >= 4 && side.R >= 0.8 * n ? 'R' : '';
+    if (habit) res.questions.forEach(q => q._pix && Object.keys(q._pix).forEach(k => { q._pix[k].ev = (q._pix[k].ev || []).filter(e => !e.x || !e.side || e.side === habit); }));
     res.questions.forEach(q => {
       if (!q._pix) return;
-      const d = decidePixel(q._pix);
-      if (d.cands.length) { q.markCandidates = d.cands; q.markVia = d.via || ''; q.markAnswer = d.answer || ''; } else { q.markCandidates = []; q.markAnswer = ''; }
+      const d = decidePixel(q._pix), nOpt = Object.keys(q.options || {});
+      if (d.answer && Object.keys(q._pix).some(k => q._pix[k].ocr) && (nOpt.length < usual || nOpt.sort().join('') !== 'abcd'.slice(0, nOpt.length))) { d.cands = [d.answer]; d.answer = ''; }   // an option is missing: the owner decides
+      if (d.cands.length) { q.markCandidates = d.cands; q.markVia = d.via || ''; q.markAnswer = d.answer || ''; } else if (!Object.keys(q._pix).some(k => q._pix[k].dig)) { q.markCandidates = []; q.markAnswer = ''; }
     });
   }
 
@@ -340,6 +385,7 @@
     const issues = ctx.keyNotes.slice();
     let fromKey = 0, fromMark = 0;
     questions.forEach(q => {
+      if (q.unclear) issues.push('Q' + q.num + ': some words were hard to read in the scan. Please compare with the paper.');
       if (!q.text) issues.push('Q' + q.num + ': question text is empty.');
       if (q.kind === 'mcq') {
         const n = Object.keys(q.options).length, key = q.keyAnswer || '', mk = q.markAnswer || '';
@@ -352,6 +398,7 @@
           if (mk !== key) issues.push('Q' + q.num + ': the answer key says (' + key + ') but the marked option is (' + mk + ') — please confirm the right answer.');
         } else if (mk) { ans = mk; src = 'mark'; }
         else if (key) { ans = key; src = 'key'; }
+        else if (q.markCandidates && q.markCandidates.length === 1 && !mk) issues.push('Q' + q.num + ': (' + q.markCandidates[0] + ') looks marked, but not all options could be read. Please confirm.');
         else if (q.markCandidates && q.markCandidates.length > 1) issues.push('Q' + q.num + ': I could not tell which option is marked (' + q.markCandidates.join(' or ') + ') — please confirm the right answer.');
         else issues.push('Q' + q.num + ': no answer found (no key entry and no marked option) — please confirm the right answer.');
         q.answer = ans; q.answerSrc = src;
@@ -461,9 +508,9 @@
           else if (['Ink', 'Square', 'Circle', 'Line', 'Polygon', 'PolyLine', 'Stamp', 'FreeText', 'Caret'].includes(st)) marks.push(Object.assign({ t: 'ink' }, r));
         });
       } catch (e) { /* annotations are optional */ }
-      pages.push({ num: i, width: vp.width, height: vp.height, items, images, marks, scanImg: images.some(im => im.w * im.h >= 0.4 * vp.width * vp.height) });
+      pages.push({ num: i, width: vp.width, height: vp.height, items, images, marks, scanImg: images.some(im => im.w * im.h >= 0.4 * vp.width * vp.height), pic: images.reduce((a, im) => a + im.w * im.h, 0) >= 0.1 * vp.width * vp.height });
     }
     return pages;
   }
-  return { parse, finalize, applyPixel, decidePixel, buildLines, parseRange, extractPages, TAG_RE };
+  return { splitColumns, parse, finalize, applyPixel, decidePixel, buildLines, parseRange, extractPages, TAG_RE };
 });

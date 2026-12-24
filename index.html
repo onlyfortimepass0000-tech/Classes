@@ -400,7 +400,7 @@ async function handleUpload(file){
     const pages=await BookParser.extractPages(pdfjsLib,doc,(i,n)=>prog('Reading page '+i+' of '+n+'…'));
     // scanned / photographed pages: read them with OCR, then look at the pictures for ticks, underlines, circles, highlights
     let ocrNums=[];
-    const imgPg=pages.filter(p=>p.scanImg&&p.items.reduce((a,i)=>a+(i.str||'').trim().length,0)<40).length;
+    const imgPg=pages.filter(p=>(p.scanImg||p.pic)&&p.items.reduce((a,i)=>a+(i.str||'').trim().length,0)<40).length;
     if(imgPg&&imgPg>=Math.max(1,0.3*pages.length)){
       prog('Scanned pages found — getting the reader ready…');
       await loadScript('js/scan.js');
@@ -408,14 +408,20 @@ async function handleUpload(file){
     }
     prog('Finding questions and answers…');
     const res=BookParser.parse(pages);
-    const picPg=pages.filter(p=>p.scanImg).length,picNums=picPg>=Math.max(1,0.3*pages.length)?pages.filter(p=>p.scanImg).map(p=>p.num):[];
-    const noAns=res.questions.filter(q=>q.kind==='mcq'&&!q.answer);
-    if(res.questions.length&&(picNums.length||noAns.length)){
-      // scanned pages, or a normal PDF where some answers are only shown by colour (e.g. the right option printed in red)
+    const isPic=p=>p.scanImg||p.ocr,picPg=pages.filter(isPic).length,scan=picPg>=Math.max(1,0.3*pages.length),mcq=res.questions.some(q=>q.kind==='mcq');
+    if(mcq){
       if(!window.BookScan)await loadScript('js/scan.js');
-      const nums=picNums.length?picNums:pages.map(p=>p.num);
-      await BookScan.pixelPass(doc,res,nums,m=>prog(m),pages,picNums.length?null:(q=>!q.answer));
-      BookParser.applyPixel(res);BookParser.finalize(res);
+      const picNums=pages.filter(isPic).map(p=>p.num),open=q=>!q.keyAnswer;
+      if(scan){await BookScan.pixelPass(doc,res,picNums,m=>prog(m),pages,null);BookParser.applyPixel(res);BookParser.finalize(res)}
+      else if(res.questions.some(q=>q.kind==='mcq'&&!q.keyAnswer)){
+        // a normal PDF: first look only at what was drawn on top of the text, then at answers printed in another colour
+        const all=pages.map(p=>p.num);
+        await BookScan.pixelPass(doc,res,all,m=>prog(m),pages,open,true);BookParser.applyPixel(res);BookParser.finalize(res);
+        if(res.questions.some(q=>q.kind==='mcq'&&!q.answer)){
+          res.questions.forEach(q=>{if(!q.answer)delete q._pix});
+          await BookScan.pixelPass(doc,res,all,m=>prog(m),pages,q=>!q.answer&&!(q.markCandidates||[]).length);BookParser.applyPixel(res,true);BookParser.finalize(res);
+        }
+      }
     }
     res.report.ocr=ocrNums.length;
     await attachImages(doc,res.questions,(i,n)=>prog('Capturing pictures ('+i+'/'+n+')…'));
@@ -458,7 +464,7 @@ function showDraft(){
   const sv=$('#bkSave');if(sv)sv.onclick=async()=>{
     {const bad=d.questions.filter(q=>q.kind==='mcq'&&(Object.keys(q.options||{}).length<4||!q.answer));if(bad.length&&!confirm(bad.length+' MCQ(s) still have a missing option or no answer: '+bad.slice(0,12).map(q=>'Q'+q.num).join(', ')+'.\n\nSave anyway? You can fix them later with Edit questions.'))return}
     sv.disabled=true;sv.textContent='Saving…';
-    try{const rep=d.report;await api('owner/banks',{method:'POST',body:{std:state.std,name:$('#bkName').value,questions:d.questions.map(q=>{const c=Object.assign({},q);['_geo','_glyph','_pix','markCandidates','markVia','markAnswer','keyAnswer','answerSrc'].forEach(k=>delete c[k]);return c}),report:{total:rep.total,mcq:rep.mcq,written:rep.written}}});draft=null;$('#upl').innerHTML='';toast('Book saved ');loadBanks()}
+    try{const rep=d.report;await api('owner/banks',{method:'POST',body:{std:state.std,name:$('#bkName').value,questions:d.questions.map(q=>{const c=Object.assign({},q);['unclear','_geo','_glyph','_pix','markCandidates','markVia','markAnswer','keyAnswer','answerSrc'].forEach(k=>delete c[k]);return c}),report:{total:rep.total,mcq:rep.mcq,written:rep.written}}});draft=null;$('#upl').innerHTML='';toast('Book saved ');loadBanks()}
     catch(e){sv.disabled=false;sv.textContent='Save book';toast(e.message.length<160?e.message:'Could not save (file may be too big)')}};
 }
 /* ---------- Tests (owner) ---------- */
