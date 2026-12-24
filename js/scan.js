@@ -446,6 +446,21 @@
       e.it.str = e.to + '. ' + t.trim(); if (!e.n) e.it.conf = Math.min(e.it.conf || 100, 50);
     });
   }
+  /* a paper whose options are 1) 2) 3) 4) or (i) (ii) (iii) (iv): turn the labels into a-d first, so everything below works the same */
+  function letterLabels(pages) {
+    var num = /^[\(\[]?\s*([1-4])\s*[\)\]]\s*(?=\S)/, rom = /^[\(\[]\s*([iIl1|!vV]{1,4}|[fn]i?|it|li)\s*[\)\]]\s*(?=\S)/, abc = /^[\(\[]?\s*[a-dA-D]\s*[\)\].]/, c = { num: 0, rom: 0, abc: 0 };
+    pages.forEach(function (p) { if (p.ocr) p.items.forEach(function (t) { if (abc.test(t.str)) c.abc++; if (num.test(t.str)) c.num++; if (/^[\(\[]\s*(i{1,3}|iv|l|ll|lll|lv|[1l]v)\s*[\)\]]/i.test(t.str)) c.rom++; }); });
+    var st = c.rom >= 4 && c.rom > 1.5 * c.num && c.abc < 0.4 * c.rom ? 'rom' : c.num >= 4 && c.abc < 0.4 * c.num ? 'num' : ''; if (!st) return '';
+    pages.forEach(function (p) {
+      if (!p.ocr) return; var em = p.em, hit = function (t) { return (st === 'num' ? num : rom).exec(t.str); };
+      var xs = p.items.filter(function (t) { return /^\s*(?:Q\S{0,8}?\s*)?\d{1,3}\s?\.\s/.test(t.str); }).map(function (t) { return t.x; });
+      p.items.forEach(function (t) {
+        var m = hit(t); if (!m || (st === 'num' && xs.some(function (x) { return Math.abs(x - t.x) < 0.5 * em; }))) return;
+        var v = st === 'num' ? +m[1] : /v/i.test(m[1]) ? 4 : /^it$|^li$|^n$/i.test(m[1]) ? 2 : Math.min(3, m[1].length); t.str = '(' + 'abcd'[v - 1] + ') ' + t.str.slice(m[0].length);
+      });
+    });
+    return st;
+  }
   function repairLabels(page, em) {
     var cols = BP.splitColumns(page.items, page.width); if (!cols) return repairColumn(page, em);
     page.items = cols[0].concat(cols[1]).length ? [].concat.apply([], cols.map(function (c) { var g = { items: c }; repairColumn(g, em); return g.items; })) : page.items;
@@ -596,7 +611,7 @@
             }).then(function () {
               pg.em = A.em / r.scale;
               pg.items = dedupe(pg.items, pg.em).filter(function (t) { return !(t.w < 2.2 * pg.em && (t.x > 0.955 * r.W || t.x + t.w < 0.035 * r.W)); });   // the table or shadow beside the sheet
-              repairLabels(pg, pg.em); pg.look = A;
+              pg.look = A;
               r.cv.width = r.cv.height = 0;
               done++; if (progress) progress('Reading scanned page ' + done + ' of ' + todo.length + '…', done, todo.length);
             });
@@ -604,7 +619,7 @@
         }).then(function () { return run(w); });
       }
       return Promise.all(ws.map(run));
-    }).then(function () { renumber(todo); todo.forEach(function (p) { if (p.ocr) repairLabels(p, p.em); }); renumber(todo);
+    }).then(function () { letterLabels(todo); todo.forEach(function (p) { if (p.ocr) repairLabels(p, p.em); }); renumber(todo); todo.forEach(function (p) { if (p.ocr) repairLabels(p, p.em); }); renumber(todo);
       todo.forEach(function (p) { if (!p.look) return; p.items = p.items.filter(function (t) { return t.str !== '?'; }); finish(p.look, itemBoxes(p.items, p.look.scale, p.look.PH)); }); return todo.map(function (p) { return p.num; }); });
   }
 
