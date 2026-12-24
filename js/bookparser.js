@@ -106,6 +106,42 @@
   const clean = s => fixCode(s.replace(/ /g, ' ').replace(/[ \t]{2,}/g, ' ').trim());
 
   /* ---------- 2. whole-book parse ---------- */
+  const Q_AT = /^\s*(?:Q\S{0,8}?\s*[.:\-]?\s*)?\d{1,3}\s?[.):]\s*\S/i, AD_AT = /(?:^|\s)[\(\[]?[a-dA-D]\s?[\)\].]\s*\S/;
+  /* options written 1) 2) 3) 4) or (i) (ii) (iii) (iv) become a b c d (same length, so positions stay right) */
+  function relabel(lines) {
+    const styles = [
+      { re: /(^|\s)(\()?([1-4])\)(?=\s*\S)/g, val: x => +x, num: true },
+      { re: /(^|\s)(\()?(iv|i{1,3}|IV|I{1,3})[).](?=\s*\S)/g, val: x => ['i', 'ii', 'iii', 'iv'].indexOf(x.toLowerCase()) + 1 }];
+    let n = 0;
+    for (const st of styles) for (let i = 0; i < lines.length; i++) {
+      const q = lines[i].text.trim(); if (!/^(?:Q\S{0,8}?\s*[.:\-]?\s*)?\d{1,3}\s?[.):]?\s+\S/i.test(q)) continue;
+      if (st.num && /^\d{1,3}\)/.test(q)) continue;                      // here "1)" is the question number itself
+      const hits = []; let j = i + 1, stop = lines.length, ad = false;
+      for (; j < lines.length && j < i + 16; j++) {
+        const t = lines[j].text;
+        if (/^\s*(?:Q\S{0,8}?\s*[.:\-]?\s*)\d{1,3}\b/i.test(t) || /^\s*\d{1,3}\.\s+\S/.test(t)) { stop = j; break; }
+        if (AD_AT.test(t) && /^\s*[\(\[]?[aA]\s?[\)\].]/.test(t)) ad = true;
+        st.re.lastIndex = 0; let m; const at = []; while ((m = st.re.exec(t))) at.push({ l: lines[j], i: m.index + m[1].length, len: m[0].length - m[1].length, v: st.val(m[3]), par: !!m[2] });
+        if (at.length && /^\s*$/.test(t.slice(0, at[0].i))) hits.push(...at);
+      }
+      if (ad || hits.length !== 4 || hits.some((h, k) => h.v !== k + 1)) continue;
+      hits.reverse().forEach(h => { const L = 'abcd'[h.v - 1], tag = h.par ? '(' + L + ')' : L + ')'; h.l.text = h.l.text.slice(0, h.i) + tag.padEnd(h.len) + h.l.text.slice(h.i + h.len); });
+      lines[i].conv = true; n++;
+    }
+    return n;
+  }
+  /* no question numbers at all: every block of options gets one */
+  function addNumbers(lines) {
+    const isO = l => /^\s*[\(\[]?[a-dA-D]\s?[\)\].]\s*\S/.test(l.text), isA = l => /^\s*[\(\[]?[aA]\s?[\)\].]\s*\S/.test(l.text);
+    if (lines.some(l => Q_AT.test(l.text)) || lines.filter(isA).length < 2) return 0;
+    let n = 0;
+    lines.forEach((l, i) => {
+      if (!isA(l) || !i) return; let k = i - 1; if (isO(lines[k])) return;
+      while (k > 0 && !isO(lines[k - 1]) && !/^\W*ans/i.test(lines[k - 1].text) && !/(multiple[\s-]*choice|questions?\s*$|section|marks)/i.test(lines[k - 1].text) && i - k < 8) k--;
+      lines[k].text = (++n) + '. ' + lines[k].text.trim(); lines[k].cx0 = lines[k].cx1 = null;
+    });
+    return n;
+  }
   function parse(pages) {
     const warnings = [], report = { pages: pages.length, textChars: 0 };
     // lines per page
@@ -132,6 +168,9 @@
         return true;
       });
     });
+    const every = [].concat(...perPage.map(pp => pp.lines));
+    if (addNumbers(every)) warnings.push('This paper has no question numbers, so I numbered the questions in order.');
+    relabel(every);
     // right margin of the text = where wrapped lines end
     const ends = []; perPage.forEach(pp => pp.lines.forEach(l => { if (l.text.length > 25) ends.push(l.endX); }));
     ends.sort((a, b) => a - b); const rightEdge = ends.length ? ends[Math.floor(ends.length * 0.97)] : 0;
@@ -140,7 +179,7 @@
     let mode = 'q', section = { kind: null, marks: null, title: '' }, cur = null, lastN = 0;
     const segs = {}; // page -> [{y, block}]
     let colNow = null; const addSeg = (page, y, block) => (segs[page] = segs[page] || []).push({ y, block, x0: colNow.x0, x1: colNow.x1 });
-    let keyPageStart = null;
+    let keyPageStart = null, restart = false, off = 0, keySec = 0, keyRaw = 0; const offs = [0]; let matchSkip = false, matched = 0;
 
     for (const pp of perPage) {
       const H = pp.p.height; colNow = pp;
@@ -149,19 +188,21 @@
         // "Q1." / "Question 1:" / "1," (scan slip) are all read as "1."
         if (mode === 'q') l.text = l.text.replace(/^\s*Q(?:uestion|ues?|n)?\s*[.:\-]?\s*(?:no\s*\.?\s*)?(\d{1,3})\s*[.):,\-]?\s+(?=\S)/i, '$1. ').replace(/^\s*(\d{1,3})\s?[,:;]\s+(?=\S)/, '$1. ');
         const t = l.text.trim();
-        if (/^answer\s*keys?\W*$/i.test(t) && mode === 'q') { mode = 'key'; keyPageStart = pp.p.num; cur = null; continue; }
+        if (/^\W*(?:answer\s*keys?|answers|solutions|key\s+to\s.{0,40}|answers?\s*[&and]*\s*(?:key|explanations?))\W*$/i.test(t) && mode === 'q' && lastN) { mode = 'key'; keyPageStart = pp.p.num; cur = null; continue; }
         if (mode === 'key') {
           if (/^(s\.?\s*no\.?)?\s*expected\s*answers?$/i.test(t) || /^s\.?\s*no\.?$/i.test(t)) continue;
+          const keyN = raw => { if (raw <= keyRaw && raw === 1 && keySec + 1 < offs.length) keySec++; keyRaw = raw; return raw + offs[keySec]; };
           // compact key lines such as "1. B   2. (a)   3-C   4) D" — several answers on one line
           if (/^(\s*\d{1,3}\s*[.):\-\u2013\u2014]*\s*\(?[a-dA-D]\)?\s*[,;|]?)+$/.test(t) && (t.match(/\d{1,3}\s*[.):\-\u2013\u2014]*\s*\(?[a-dA-D]\)?/g) || []).length >= 2) {
             const re = /(\d{1,3})\s*[.):\-\u2013\u2014]*\s*\(?([a-dA-D])\)?/g; let mm;
-            while ((mm = re.exec(t))) keyEntries.push({ n: +mm[1], lines: [Object.assign({}, l, { text: mm[2] })], tag: null });
+            while ((mm = re.exec(t))) keyEntries.push({ n: keyN(+mm[1]), lines: [Object.assign({}, l, { text: mm[2] })], tag: null });
             continue;
           }
           const km = t.match(/^(\d{1,3})\s*[.)]\s+(.*)$/) || t.match(/^(\d{1,3})\s*[.)]$/) || t.match(/^(\d{1,3})\s+(\(?[a-dA-D]\)(?:\s.*)?)$/);
           { const kp = t.match(/^[\(\[]\s*([a-dA-D])\s*[\)\]]/); if (kp) keyPlain.push(l); }
-          if (km && +km[1] > (keyEntries.length ? keyEntries[keyEntries.length - 1].n : 0) && +km[1] <= lastN) {
-            const e = { n: +km[1], lines: [], tag: null };
+          const kn = km ? (+km[1] === 1 && keyRaw > 1 && keySec + 1 < offs.length ? 1 + offs[keySec + 1] : +km[1] + offs[keySec]) : 0;
+          if (km && kn > (keyEntries.length ? keyEntries[keyEntries.length - 1].n : 0) && kn <= lastN) {
+            const e = { n: keyN(+km[1]), lines: [], tag: null };
             if (km[2]) e.lines.push(Object.assign({}, l, { text: km[2] }));
             keyEntries.push(e);
           } else if (keyEntries.length) keyEntries[keyEntries.length - 1].lines.push(l);
@@ -175,28 +216,37 @@
             marks: mm ? +mm[1] : (/very\s*short/i.test(t) ? 2 : /long/i.test(t) ? 5 : /multiple|objective/i.test(t) ? 1 : 3),
             title: t.replace(/\(.*?\)/g, '').replace(/^[IVX]+\s*[:.]\s*/i, '').trim()
           };
-          cur = null; addSeg(pp.p.num, l.y + 12, null);
+          cur = null; restart = true; matchSkip = false; addSeg(pp.p.num, l.y + 12, null);
           continue;
         }
+        if (t.length < 70 && /^(?:section|part|group)\s*[-:\u2013]?\s*(?:[A-H]|[IVX]{1,4}|\d)\b(?!\s+(?:of|is|was)\b)/i.test(t)) { section = { kind: null, marks: null, title: '' }; cur = null; restart = true; matchSkip = false; addSeg(pp.p.num, l.y + 12, null); continue; }
+        if (/^\W*(?:Q?\d{0,3}\W*)?match\s+(?:the\s+)?(?:following|columns?)/i.test(t)) { matchSkip = true; matched++; cur = null; restart = true; const mn = /^\W*Q?\.?\s*(\d{1,3})/i.exec(t); if (mn && +mn[1] + off === lastN + 1) lastN++; addSeg(pp.p.num, l.y + 12, null); continue; }
         // new question?
+        if (restart && offs.length && lastN) { const r1 = t.match(/^1\s*[.)]\s+\S/); if (r1) { off = lastN; offs.push(off); restart = false; } else if (/^\d{1,3}\s*[.)]\s+\S/.test(t)) restart = false; }
+        if (matchSkip) { const nx = t.match(/^(\d{1,3})\s*[.)]\s+\S/); if (!(nx && +nx[1] + off === lastN + 1 && +nx[1] > 1)) continue; matchSkip = false; }
         let sm = t.match(/^(\d{1,3})\s*\.?\s+(\[[^\]]+\])\s*(.*)$/) ;
-        let start = sm ? { n: +sm[1], topic: sm[2].slice(1, -1).trim(), rest: sm[3] } : null;
+        let start = sm ? { n: +sm[1] + off, topic: sm[2].slice(1, -1).trim(), rest: sm[3] } : null;
         if (!start) {
           const m2 = t.match(/^(\d{1,3})\s*[.)]\s+(\S.*)$/);
           const optsSeen = cur ? cur.lines.filter(x => /(?:^|\s)[\(\[]?[a-dA-D]\s?[.)\]]/.test(x.text)).length : 0;
+          if (m2) m2[1] = +m2[1] + off;
           if (m2 && +m2[1] === lastN + 1) start = { n: +m2[1], topic: '', rest: m2[2] };
           // one unreadable number must not swallow all the questions after it
           else if (m2 && cur && +m2[1] > lastN && +m2[1] <= lastN + 4 && optsSeen && Math.abs(l.x - cur.x0) < Math.max(14, 1.2 * (l.h || 0))) start = { n: +m2[1], topic: '', rest: m2[2] };
         }
         if (start && start.n >= 1 && start.n <= lastN + 6 && start.n > lastN - 0) {
-          cur = { n: start.n, x0: l.x, topic: start.topic, section: Object.assign({}, section), lines: [], tag: l.tag || null, pages: new Set([pp.p.num]) };
+          restart = false; cur = { n: start.n, conv: !!l.conv, x0: l.x, topic: start.topic, section: Object.assign({}, section), lines: [], tag: l.tag || null, pages: new Set([pp.p.num]) };
           if (start.rest) cur.lines.push(Object.assign({}, l, { text: start.rest }));
           if (start.n !== lastN + 1) warnings.push('Question numbering jumps from ' + lastN + ' to ' + start.n + '.');
           lastN = start.n; blocks.push(cur); addSeg(pp.p.num, l.y + 12, cur);
           continue;
         }
-        const am = cur && t.match(/^[\(\[]?\s*(?:correct\s+)?(?:ans(?:wer)?|key|correct\s+option)\s*(?:is|key)?\s*[.:\-\u2013=\s\)\]]*\s*(?:option\s*)?[\(\[\{]?\s*([a-dA-D])(?:\s*[\)\]\}.]|\s*$|\s+(?=\S))/i);
+        const am = cur && t.match(/^[\(\[]?\s*(?:correct\s+)?(?:ans(?:wer)?|key|correct\s+option)\s*(?:is|key)?\s*[.:\-\u2013=\s\)\]]*\s*(?:option\s*)?[\(\[\{]?\s*([a-dA-D])(?:\s*[\)\]\}.]|\s*$|\s+[-\u2013=])/i);
         if (am && cur.section.kind !== 'written') { cur.inlineKey = am[1].toLowerCase(); continue; }
+        const at = cur && t.match(/^(?:ans(?:wer)?|solution|sol)\s*(?:is\s*)?[.:\-\u2013=]+\s*(.*)$/i);
+        if (at) { cur.ans = [Object.assign({}, l, { text: at[1] })]; continue; }
+        if (cur && cur.ans) { cur.ans.push(l); continue; }
+        if (cur && cur.section.kind !== 'written') { const te = l.text.match(/\s+[\(\[]?\s*(?:correct\s+)?ans(?:wer)?\s*[.:\-\u2013=]+\s*[\(\[]?([a-dA-D])[\)\]]?\W*$/i); if (te) { cur.inlineKey = te[1].toLowerCase(); l.text = l.text.slice(0, te.index); } }
         if (cur) { cur.lines.push(l); if (l.tag) cur.tag = l.tag; cur.pages.add(pp.p.num); }
       }
     }
@@ -237,6 +287,12 @@
       }
       if (isMcq) { q._geo = {}; order.forEach(k => { q._geo[k] = opts[k].map(l => ({ page: l.page, x: l.x, endX: l.endX, y: l.y, h: l.h })); }); q._glyph = glyph || {}; }
       if (isMcq && b.inlineKey && opts[b.inlineKey]) q.answer = b.inlineKey;
+      if (b.ans) {
+        const at = clean(joinLines(b.ans, maxEnd)), nm = x => String(x || '').toLowerCase().replace(/[^a-z0-9.+\-*/%<>=]/g, '');
+        if (!isMcq) q.answerText = at; else { const k = Object.keys(q.options).filter(o => nm(q.options[o]) && nm(q.options[o]) === nm(at)); if (k.length === 1) q.answer = k[0]; else q.answerText = at; }
+      }
+      if (isMcq && /(?:^|\s)[\(\[]?[eE][\)\].]\s*\S/.test(q.options.d || '')) q.five = true;
+      if (b.conv) q.conv = true;
       if (b.lines.some(l => l.conf < 58)) q.unclear = true;
       q._b = b;
       questions.push(q);
@@ -252,7 +308,9 @@
       const txt = clean(joinLines(e.lines, maxEnd));
       if (q.kind === 'mcq') {
         const m = txt.match(/^\(?\s*([a-dA-D])\s*\)?(?:[\s.:]+(.*))?$/s);
-        if (m) { q.answer = m[1].toLowerCase(); q.answerText = (m[2] || '').trim().replace(/^[-\u2013\u2014]\s+/, ''); }
+        const cv = q.conv && txt.match(/^\(?\s*([1-4]|iv|i{1,3})\s*[).]?(?:\s|$)/i);
+        if (cv) q.answer = /\d/.test(cv[1]) ? 'abcd'[cv[1] - 1] : 'abcd'[['i', 'ii', 'iii', 'iv'].indexOf(cv[1].toLowerCase())];
+        else if (m) { q.answer = m[1].toLowerCase(); q.answerText = (m[2] || '').trim().replace(/^[-\u2013\u2014]\s+/, ''); }
         else q.answerText = txt;
         // cross-check: the key prints the answer's wording next to its letter — they must agree
         if (q.answer && q.answerText && q.options) {
@@ -265,6 +323,11 @@
         }
       } else q.answerText = txt;
     }
+    // True / False questions become two-option MCQs, so they are marked exactly
+    questions.forEach(q => { const tf = /^\W*(true|false|t|f)\b\W*$/i.exec(q.answerText || ''); if (q.kind === 'written' && (/true\s*(?:\/|or|and)\s*false/i.test(q.section + ' ' + q.text) || /\(\s*t\s*\/\s*f\s*\)/i.test(q.text))) { q.kind = 'mcq'; q.marks = 1; q.options = { a: 'True', b: 'False' }; q.answer = tf ? (/^t/i.test(tf[1]) ? 'a' : 'b') : ''; if (tf) q.answerText = ''; q.text = q.text.replace(/\s*[\(\[]\s*(?:true\s*(?:\/|or)\s*false|t\s*\/\s*f)\s*[\)\]]\s*$/i, ''); } });
+    if (offs.length > 1) keyNotes.push('The numbering starts again in each section, so I numbered the questions straight through (1 to ' + lastN + ').');
+    if (matched) keyNotes.push('"Match the following" can\'t be read as a question. Please add it by hand with Edit questions.');
+    questions.forEach(q => { if (q.five) keyNotes.push('Q' + q.num + ': has a fifth option (e). Only A to D are supported, please check it.'); delete q.five; delete q.conv; });
     questions.forEach(q => { if (q.kind === 'mcq') q.keyAnswer = q.answer || ''; });
 
     /* ---- images -> questions ---- */
