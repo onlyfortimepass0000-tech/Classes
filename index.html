@@ -512,18 +512,23 @@ async function rTests(){
         ${t.status==='live'?`<button class="btn sm danger" data-stop="${t.id}">Stop exam now</button>`:''}
         ${t.status!=='draft'?`<button class="btn ${t.status==='live'?'':'pri '}sm" data-res="${t.id}">Results</button>`:''}
         <button class="btn sm" data-print="${t.id}">Paper</button><button class="btn sm" data-key="${t.id}">Answer key</button>
-        <button class="btn sm danger" data-delt="${t.id}">Delete</button></div></div>`).join(''):'<div class="empty"><b>No papers yet</b>Upload a book, then make your first paper.</div>';
+        <select class="sm" data-cpt="${t.id}" title="Give this paper to another Std" style="padding:6px 8px;border-radius:2px"><option value="">Give to another Std…</option>${['8','9','10'].filter(x=>x!==t.std).map(x=>`<option value="${x}">Std ${x}</option>`).join('')}</select><button class="btn sm danger" data-delt="${t.id}">Delete</button></div></div>`).join(''):'<div class="empty"><b>No papers yet</b>Upload a book, then make your first paper.</div>';
     document.querySelectorAll('[data-res]').forEach(b=>b.onclick=()=>{state.testView=+b.dataset.res;rTests()});
     document.querySelectorAll('[data-print]').forEach(b=>b.onclick=()=>printPaper(+b.dataset.print,false));
     document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>printPaper(+b.dataset.key,true));
     document.querySelectorAll('[data-rel]').forEach(b=>b.onclick=async()=>{if(!confirm('Release the code now? Students will see it immediately and the timer starts for everyone.'))return;try{const x=await api('owner/tests/'+b.dataset.rel+'/release',{method:'POST'});toast('Code released: '+x.code);draw()}catch(e){toast(e.message)}});
     document.querySelectorAll('[data-stop]').forEach(b=>b.onclick=async()=>{if(!confirm('Stop this exam now? Everyone is submitted immediately.'))return;try{await api('owner/tests/'+b.dataset.stop+'/stop',{method:'POST'});draw()}catch(e){toast(e.message)}});
+    document.querySelectorAll('[data-cpt]').forEach(x=>x.onchange=async()=>{
+      const std=x.value,t=r.tests.find(y=>y.id===+x.dataset.cpt);x.value='';x.blur();if(!std)return;
+      if(!confirm('Give “'+t.title+'” to Std '+std+' also?\n\nStd '+std+' gets its own copy with separate results. '+(t.status==='public'?'It is a public paper, so they can take it straight away.':'It starts only when you release its code.')))return;
+      const send=async body=>{await api('owner/tests/'+t.id+'/copy',{method:'POST',body});toast('Added to Std '+std+'. Open the Std '+std+' tab to see it')};
+      try{await send({std})}catch(e){if(e.code!=='NEED_MIN')return toast(e.message);const m=prompt('This exam was stopped early. How many minutes should Std '+std+' get?','30');if(m)try{await send({std,durationMin:+m})}catch(e2){toast(e2.message)}}});
     document.querySelectorAll('[data-delt]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this paper and all student results for it? If it is running, students are cut off.'))return;try{await api('owner/tests/'+b.dataset.delt,{method:'DELETE'});toast('Deleted');draw()}catch(e){toast(e.message)}});
    }catch(e){if(!e.silent)$('#tlist').innerHTML='<div class="und err">'+esc(e.message)+'</div>'}
   };
   if(cache[SP('owner/tests')])draw(cache[SP('owner/tests')]);
   await draw();
-  resTimer=setInterval(()=>{if(state.tab==='tests'&&!state.testView&&!document.querySelector('.modal-bg'))draw();else clearInterval(resTimer)},10000);
+  resTimer=setInterval(()=>{if(document.activeElement&&document.activeElement.matches('[data-cpt]'))return;if(state.tab==='tests'&&!state.testView&&!document.querySelector('.modal-bg'))draw();else clearInterval(resTimer)},10000);
 }
 async function printPaper(id,withKey){
   let r;try{r=await api('owner/tests/'+id+'/results')}catch(e){return toast(e.message)}
