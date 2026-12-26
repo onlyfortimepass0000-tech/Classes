@@ -218,6 +218,17 @@ const clock=ms=>{ms=Math.max(0,Math.ceil(ms/1000));const h=Math.floor(ms/3600),m
 function ask(title,text,label){return new Promise(ok=>{
   const m=document.createElement('div');m.className='modal-bg noprint';m.innerHTML=`<div class="modal" role="dialog"><h3>${esc(title)}</h3><div style="white-space:pre-line;margin:8px 0 18px">${esc(text)}</div><div class="mact"><button type="button" class="btn ghost" data-no>Cancel</button><button type="button" class="btn pri" data-yes>${esc(label)}</button></div></div>`;
   document.body.appendChild(m);const end=v=>{m.remove();ok(v)};m.querySelector('[data-no]').onclick=()=>end(false);m.querySelector('[data-yes]').onclick=()=>end(true);m.querySelector('[data-yes]').focus()})}
+// every delete goes through here: asks in the page, retries on weak internet, and always says what happened
+let delBusy=false;
+async function del(title,text,path,done,o={}){
+  if(delBusy||!await ask(title,text,o.label||'Delete'))return false;delBusy=true;
+  try{
+    let er=null,r=null;
+    for(let k=0;k<3&&!r;k++)try{r=await api(path,{method:o.method||'DELETE',body:o.body})}catch(e){er=e;if(e.silent)return false;if(e.status&&e.status<500)break;await new Promise(z=>setTimeout(z,900))}
+    if(!r){ask('Not deleted',er.message,'OK');return false}
+    toast(o.msg?o.msg(r):'Deleted');if(done)await done(r);return true;
+  }finally{delBusy=false}
+}
 const stdNames=a=>[...(a||[])].sort((x,y)=>x-y).map(x=>'Std '+x).join(' and ');
 function toast(m){const t=document.createElement('div');t.className='toast noprint';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
 const timers=[];function clearTimers(){while(timers.length)clearInterval(timers.pop())}
@@ -364,7 +375,7 @@ async function editQs(id){
     <label class="fld">Marks<input name="marks" type="number" min="1" value="${kind==='mcq'?1:3}"></label>`,async v=>{
       try{await api('owner/banks/'+id+'/questions',{method:'POST',body:{kind,text:v.text,answer:v.answer,answerText:v.answerText,marks:v.marks,options:{a:v.o_a,b:v.o_b,c:v.o_c,d:v.o_d}}});toast('Question added');loadBanks();editQs(id)}catch(e){toast(e.message);return false}},'Add');
   $('#edAddM').onclick=()=>addQ('mcq');$('#edAddW').onclick=()=>addQ('written');
-  box.querySelectorAll('[data-dq]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this question from the book?'))return;try{await api('owner/questions/'+b.dataset.dq,{method:'DELETE'});toast('Question deleted');loadBanks();editQs(id)}catch(e){toast(e.message)}});
+  box.querySelectorAll('[data-dq]').forEach(b=>b.onclick=()=>del('Delete this question?','It is removed from the book.','owner/questions/'+b.dataset.dq,()=>{loadBanks();editQs(id)}));
   box.querySelectorAll('[data-sv]').forEach(btn=>btn.onclick=async()=>{
     const c=btn.closest('.eqc'),qid=btn.dataset.sv,q=r.questions.find(x=>x.id==qid),body={text:c.querySelector('[data-f=text]').value,marks:+c.querySelector('[data-f=marks]').value||1};
     if(q.kind==='mcq'){const o={};c.querySelectorAll('[data-o]').forEach(i=>o[i.dataset.o]=i.value);body.options=o;const a=c.querySelector('[data-f=answer]').value;if(a)body.answer=a}
@@ -378,7 +389,7 @@ async function loadBanks(pre){
     document.querySelectorAll('[data-mk]').forEach(b=>b.onclick=()=>{testForm(+b.dataset.mk,'#bankView');const v=$('#bankView');if(v)v.scrollIntoView({behavior:'smooth'})});
     document.querySelectorAll('[data-bstd]').forEach(x=>x.onchange=async()=>{try{await api('owner/banks/'+x.dataset.bstd,{method:'PATCH',body:{std:x.value}});toast('Moved to Std '+x.value);loadBanks()}catch(e){toast(e.message)}});
     document.querySelectorAll('[data-edq]').forEach(b=>b.onclick=()=>{editQs(+b.dataset.edq);const v=$('#bankView');if(v)v.scrollIntoView({behavior:'smooth'})});
-    document.querySelectorAll('[data-delb]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this book and all its questions?'))return;try{await api('owner/banks/'+b.dataset.delb,{method:'DELETE'});$('#bankView').innerHTML='';loadBanks();toast('Book deleted')}catch(e){toast(e.message)}});
+    document.querySelectorAll('[data-delb]').forEach(b=>b.onclick=()=>del('Delete this book?','The book and all its questions are removed.','owner/banks/'+b.dataset.delb,()=>{const v=$('#bankView');if(v)v.innerHTML='';loadBanks()}));
   }catch(e){if(!e.silent)$('#bankList').innerHTML='<div class="und err">'+esc(e.message)+'</div>'}
 }
 function crop(c,vp,r,S){const pad=3,x=Math.max(0,(r.x-pad)*S),y=Math.max(0,vp.height-(r.y+r.h+pad)*S),w=Math.min(vp.width-x,(r.w+2*pad)*S),h=Math.min(vp.height-y,(r.h+2*pad)*S);const o=document.createElement('canvas');o.width=w;o.height=h;o.getContext('2d').drawImage(c,x,y,w,h,0,0,w,h);return o.toDataURL('image/jpeg',0.8)}
@@ -490,7 +501,7 @@ function showDraft(){
   if(d.report.total&&$('#draftAll')){const onFix=(k,v)=>{d.questions[k].answer=v;const y=window.scrollY;previewList($('#draftAll'),d.questions,true,onFix);window.scrollTo(0,y)};previewList($('#draftAll'),d.questions,true,onFix)}
   $('#bkCancel').onclick=()=>{draft=null;$('#upl').innerHTML=''};
   const sv=$('#bkSave');if(sv)sv.onclick=async()=>{
-    {const bad=d.questions.filter(q=>q.kind==='mcq'&&((Object.keys(q.options||{}).length<4&&(q.options||{}).a!=='True')||!q.answer));if(bad.length&&!confirm(bad.length+' MCQ(s) still have a missing option or no answer: '+bad.slice(0,12).map(q=>'Q'+q.num).join(', ')+'.\n\nSave anyway? You can fix them later with Edit questions.'))return}
+    {const bad=d.questions.filter(q=>q.kind==='mcq'&&((Object.keys(q.options||{}).length<4&&(q.options||{}).a!=='True')||!q.answer));if(bad.length&&!await ask('Save anyway?',bad.length+' MCQ(s) still have a missing option or no answer: '+bad.slice(0,12).map(q=>'Q'+q.num).join(', ')+'.\n\nYou can fix them later with Edit questions.','Save anyway'))return}
     sv.disabled=true;sv.textContent='Saving…';
     try{const rep=d.report;await api('owner/banks',{method:'POST',body:{std:state.std,name:$('#bkName').value,questions:d.questions.map(q=>{const c=Object.assign({},q);['unclear','_geo','_glyph','_pix','markCandidates','markVia','markAnswer','keyAnswer','answerSrc'].forEach(k=>delete c[k]);return c}),report:{total:rep.total,mcq:rep.mcq,written:rep.written}}});draft=null;$('#upl').innerHTML='';toast('Book saved ');loadBanks()}
     catch(e){sv.disabled=false;sv.textContent='Save book';toast(e.message.length<160?e.message:'Could not save (file may be too big)')}};
@@ -504,9 +515,11 @@ async function rTests(){
    <div class="mut">Choose question numbers from an uploaded book to make a paper with its answer key. Press <b>Release code</b> when you want students to start — the code shows on every student's page at once.</div></div>
    <div id="tform"></div><div id="tlist" style="margin-top:16px">Loading…</div>`;
   $('#newT').onclick=()=>testForm();
+  const gone={};let turn=0;
   const draw=async(pre)=>{
+   const me=++turn,std=state.std;
    try{
-    const r=pre||await api(SP('owner/tests'));if(!$('#tlist'))return;
+    const r=pre||await api(SP('owner/tests'));if(!$('#tlist')||me!==turn||std!==state.std)return;r.tests=r.tests.filter(t=>!gone[t.id]);
     const html=r.tests.length?r.tests.map(t=>`<div class="card tcard" data-card="${t.id}">
       <div class="trow"><div style="flex:1;min-width:200px"><h3 style="margin:0">${esc(t.title)} ${statusPill(t.status)}</h3><div class="mut">${esc(t.description||'')}</div>
         <div class="tmeta">${t.stds.length>1?'<span class="pill ok">Shared: '+stdNames(t.stds)+'</span> ':stdNames(t.stds)+' · '}${t.durationMin} min${t.windowHours?' each · open '+t.windowHours+' hours':''} · ${t.questionCount} questions · ${esc(t.bank)}</div>
@@ -541,12 +554,12 @@ async function rTests(){
         let y;try{y=await send({std})}catch(e){if(e.code!=='NEED_MIN')throw e;const m=await new Promise(ok=>{modal('How many minutes for Std '+std+'?','<label class="fld">Minutes<input name="m" type="number" min="1" max="300" value="30"></label>',f=>{ok(+f.m)},'Give paper')});y=await send({std,durationMin:m})}
         toast(y.fresh?'Added to Std '+std+'. Open the Std '+std+' tab to release it':'Now shared: '+stdNames(y.stds));redraw()
       }catch(e){if(!e.silent)ask('Not done',e.message,'OK')}});
-    document.querySelectorAll('[data-delt]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this paper and all student results for it? If it is running, students are cut off.'))return;try{await api('owner/tests/'+b.dataset.delt,{method:'DELETE'});toast('Deleted');draw()}catch(e){toast(e.message)}});
-   }catch(e){if(!e.silent)$('#tlist').innerHTML='<div class="und err">'+esc(e.message)+'</div>'}
+    document.querySelectorAll('[data-delt]').forEach(b=>b.onclick=()=>{const t=byId(b.dataset.delt);return del('Delete “'+t.title+'”?',`It is removed from ${stdNames(t.stds)}, with all student results for it.${t.status==='live'?' The exam is running now, so students will be cut off.':''}${t.stds.length>1?'\n\nTo remove it from only one Std, use “Assign to another Std…” → Remove.':''}`,'owner/tests/'+t.id,()=>{gone[t.id]=1;return redraw()})});
+   }catch(e){const L=$('#tlist');if(!e.silent&&L&&me===turn&&!L.querySelector('.tcard')){L._html='';L.innerHTML='<div class="und err">'+esc(e.message)+'</div>'}}     // a missed refresh keeps the list on screen
   };
   if(cache[SP('owner/tests')])draw(cache[SP('owner/tests')]);
   await draw();
-  resTimer=setInterval(()=>{if(document.activeElement&&document.activeElement.matches('[data-cpt]'))return;if(state.tab==='tests'&&!state.testView&&!document.querySelector('.modal-bg'))draw();else clearInterval(resTimer)},10000);
+  resTimer=setInterval(()=>{if(document.activeElement&&document.activeElement.matches('[data-cpt]'))return;if(state.tab!=='tests'||state.testView)return clearInterval(resTimer);if(!document.querySelector('.modal-bg'))draw()},10000);
 }
 async function printPaper(id,withKey){
   let r;try{r=await api('owner/tests/'+id+'/results')}catch(e){return toast(e.message)}
@@ -616,12 +629,12 @@ async function rRoster(){
       <td class="r"><button class="btn sm danger" data-dels="${esc(s.id)}">Delete student</button></td></tr>`).join('')}</table>`:'<div class="empty"><b>No students yet</b>They show up here after logging in on the student page.</div>';
     {const boxes=()=>[...document.querySelectorAll('.rsel')],chosen=()=>boxes().filter(c=>c.checked).map(c=>c.value),upd=()=>{const n=chosen().length,d=$('#delSel');if(!d)return;d.disabled=!n;d.textContent=n?'Delete selected ('+n+')':'Delete selected';$('#selN').textContent=n?n+' of '+boxes().length+' selected':''};
       if($('#selAll')){$('#selAll').onchange=e=>{boxes().forEach(c=>c.checked=e.target.checked);upd()};boxes().forEach(c=>c.onchange=upd);
-      $('#delSel').onclick=async()=>{const ids=chosen();if(!ids.length||!confirm('Delete '+ids.length+' student'+(ids.length>1?'s':'')+' and all their results? This cannot be undone.'))return;try{const x=await api('owner/students/delete',{method:'POST',body:{ids}});toast(x.deleted+' deleted');rRoster()}catch(e){toast(e.message)}};
-      $('#delAll').onclick=async()=>{if(!confirm('Delete ALL '+r.students.length+' students of Std '+state.std+' and all their results? This cannot be undone.'))return;if(!confirm('Really delete every Std '+state.std+' student?'))return;try{const x=await api('owner/students/delete',{method:'POST',body:{std:state.std}});toast(x.deleted+' deleted');rRoster()}catch(e){toast(e.message)}}}}
+      $('#delSel').onclick=async()=>{const ids=chosen();if(ids.length)del('Delete '+ids.length+' student'+(ids.length>1?'s':'')+'?','All their results go too. This cannot be undone.','owner/students/delete',rRoster,{method:'POST',body:{ids},msg:()=>ids.length+' deleted'})};
+      $('#delAll').onclick=async()=>{const std=state.std;if(!await ask('Delete ALL '+r.students.length+' students of Std '+std+'?','All their results go too. This cannot be undone.','Continue'))return;del('Really delete every Std '+std+' student?','This is the last step.','owner/students/delete',rRoster,{method:'POST',body:{std},label:'Delete all'})}}}
     document.querySelectorAll('[data-wa]').forEach(b=>b.onclick=()=>{const [si,ri]=b.dataset.wa.split(':');waOpen(r.students[si],r.students[si].results[ri])});
     document.querySelectorAll('[data-pdf]').forEach(b=>b.onclick=()=>{const [si,ri]=b.dataset.pdf.split(':');sharePdf(r.students[si],r.students[si].results[ri])});
-    document.querySelectorAll('[data-delr]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this result? This cannot be undone.'))return;try{await api('owner/attempts/'+b.dataset.delr,{method:'DELETE'});toast('Result deleted');rRoster()}catch(e){toast(e.message)}});
-    document.querySelectorAll('[data-dels]').forEach(b=>b.onclick=async()=>{const s=r.students.find(x=>x.id===b.dataset.dels);if(!confirm('Delete '+s.name+' and all of their results? This cannot be undone.'))return;try{await api('owner/students/'+encodeURIComponent(b.dataset.dels),{method:'DELETE'});toast('Student deleted');rRoster()}catch(e){toast(e.message)}});
+    document.querySelectorAll('[data-delr]').forEach(b=>b.onclick=()=>del('Delete this result?','This cannot be undone.','owner/attempts/'+b.dataset.delr,rRoster));
+    document.querySelectorAll('[data-dels]').forEach(b=>b.onclick=async()=>{const s=r.students.find(x=>x.id===b.dataset.dels);del('Delete '+s.name+'?','All their results go too. This cannot be undone.','owner/students/'+encodeURIComponent(s.id),rRoster)});
   };
   if(cache[SP('owner/roster')])paintR(cache[SP('owner/roster')]);
   try{paintR(await api(SP('owner/roster')))}catch(e){if(!e.silent&&$('#ros'))$('#ros').innerHTML='<div class="und err">'+esc(e.message)+'</div>'}
@@ -650,7 +663,7 @@ async function rTestResults(id){
         <td class="r" style="white-space:nowrap">${x.state==='submitted'?`<button class="btn sm wa" data-rwa="${x.studentId}">WhatsApp</button> <button class="btn sm" data-rpdf="${x.studentId}">PDF</button> <button class="btn sm danger" data-rdel="${x.attemptId}" title="Delete this result">✕</button>`:''}</td></tr>`).join('')}</table></div>`;
     document.querySelectorAll('[data-rwa]').forEach(b=>b.onclick=()=>{const x=rows.find(y=>y.studentId===b.dataset.rwa);waOpen({name:x.name,phone:x.phone},{title:t.title,obtained:x.obtained,totalMarks:x.totalMarks,pdf:x.pdf})});
     document.querySelectorAll('[data-rpdf]').forEach(b=>b.onclick=()=>{const x=rows.find(y=>y.studentId===b.dataset.rpdf);sharePdf({name:x.name},{title:t.title,obtained:x.obtained,totalMarks:x.totalMarks,pdf:x.pdf})});
-    document.querySelectorAll('[data-rdel]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this result? This cannot be undone.'))return;try{await api('owner/attempts/'+b.dataset.rdel,{method:'DELETE'});toast('Result deleted');draw()}catch(e){toast(e.message)}});
+    document.querySelectorAll('[data-rdel]').forEach(b=>b.onclick=()=>del('Delete this result?','This cannot be undone.','owner/attempts/'+b.dataset.rdel,draw));
     $('#bk').onclick=()=>{clearInterval(resTimer);state.testView=null;rTests()};$('#rf').onclick=draw;
     $('#csv').onclick=()=>{const L=[['Student','Phone','Status','MCQ score','MCQ total','Written marks','Total obtained','Total marks','Submitted at','Auto-submitted']];
       rows.forEach(x=>L.push([x.name,x.phone,x.state,x.mcqScore??'',x.mcqTotal??'',x.state==='submitted'?(x.graded?x.writtenScore:'pending'):'',x.obtained??'',x.totalMarks??'',x.submittedAt?new Date(x.submittedAt).toLocaleString('en-IN'):'',x.auto?'yes':'']));
@@ -776,7 +789,7 @@ function drawExam(){
   const x=exam,p=x.p,qs=p.questions;
   $('#app').innerHTML=`<div class="xbar"><div class="xtitle">${esc(p.title)}</div><div class="xtime"><small>Time left</small><b id="xtimer">${clock(examLeft())}</b></div><button class="btn pri" id="xsub">Submit</button></div>
    <div class="xwrap"><div class="card xq" id="qarea"></div><div class="card xpal"><div class="mut" style="font-size:12px;margin-bottom:8px">Questions — <span class="dot ans"></span>answered <span class="dot"></span>not yet</div><div id="pal" class="pal"></div><div class="mut" style="font-size:12px;margin-top:10px" id="savest">Answers save automatically</div></div></div>`;
-  $('#xsub').onclick=()=>{const un=qs.filter(q=>!x.answers[q.id]).length;if(confirm(un?'You have '+un+' unanswered question'+(un>1?'s':'')+'. Submit anyway?':'Submit your exam now?'))submitExam(false)};
+  $('#xsub').onclick=async()=>{if(document.querySelector('.modal-bg'))return;const un=qs.filter(q=>!x.answers[q.id]).length;if(await ask('Submit your exam?',un?'You have '+un+' unanswered question'+(un>1?'s':'')+'.':'You have answered every question.',un?'Submit anyway':'Submit')&&exam===x)submitExam(false)};
   drawQ();
 }
 function palette(){const x=exam;$('#pal').innerHTML=x.p.questions.map((q,i)=>`<button class="pb ${x.answers[q.id]?'ans':''} ${i===x.idx?'cur':''}" data-go="${i}">${i+1}</button>`).join('');document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{exam.idx=+b.dataset.go;drawQ(true)})}
@@ -805,7 +818,7 @@ async function saveNow(){
   catch(e){x.dirty=true;const s=$('#savest');if(s)s.textContent='Not saved — check your internet'}
 }
 async function submitExam(auto){
-  const x=exam;if(!x||x.done||x.busy)return;x.busy=true;clearTimeout(x.saveT);
+  const x=exam;if(!x||x.done||x.busy)return;x.busy=true;document.querySelectorAll('.modal-bg').forEach(m=>m.remove());clearTimeout(x.saveT);
   const box=$('#qarea');if(box)box.innerHTML='<div class="empty"><b>'+(x.stopped?'Your sir has stopped this exam — submitting your answers…':auto?'Time is up — submitting your answers…':'Submitting…')+'</b><span class="mut">Please keep this page open.</span></div>';
   for(let tries=0;;tries++){
     try{const r=await api('student/submit',{method:'POST',body:{testId:x.p.testId,attemptId:x.p.attemptId,answers:x.answers,auto:!!auto}});x.done=true;clearTimers();window.onbeforeunload=null;document.removeEventListener('visibilitychange',visSave);exam=null;showResult(r,true,x.stopped);return}
