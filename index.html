@@ -214,6 +214,11 @@ const fdt=ms=>new Date(ms).toLocaleString('en-IN',{day:'2-digit',month:'short',h
 const ftime=ms=>new Date(ms).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
 const initials=n=>n.split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
 const clock=ms=>{ms=Math.max(0,Math.ceil(ms/1000));const h=Math.floor(ms/3600),m=Math.floor(ms%3600/60),s=ms%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0')};
+// asks inside the page: browser pop-ups are blocked in some apps (WhatsApp, Instagram), and then a button seems dead
+function ask(title,text,label){return new Promise(ok=>{
+  const m=document.createElement('div');m.className='modal-bg noprint';m.innerHTML=`<div class="modal" role="dialog"><h3>${esc(title)}</h3><div style="white-space:pre-line;margin:8px 0 18px">${esc(text)}</div><div class="mact"><button type="button" class="btn ghost" data-no>Cancel</button><button type="button" class="btn pri" data-yes>${esc(label)}</button></div></div>`;
+  document.body.appendChild(m);const end=v=>{m.remove();ok(v)};m.querySelector('[data-no]').onclick=()=>end(false);m.querySelector('[data-yes]').onclick=()=>end(true);m.querySelector('[data-yes]').focus()})}
+const stdNames=a=>[...(a||[])].sort((x,y)=>x-y).map(x=>'Std '+x).join(' and ');
 function toast(m){const t=document.createElement('div');t.className='toast noprint';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
 const timers=[];function clearTimers(){while(timers.length)clearInterval(timers.pop())}
 
@@ -502,27 +507,40 @@ async function rTests(){
   const draw=async(pre)=>{
    try{
     const r=pre||await api(SP('owner/tests'));if(!$('#tlist'))return;
-    $('#tlist').innerHTML=r.tests.length?r.tests.map(t=>`<div class="card tcard">
+    const html=r.tests.length?r.tests.map(t=>`<div class="card tcard" data-card="${t.id}">
       <div class="trow"><div style="flex:1;min-width:200px"><h3 style="margin:0">${esc(t.title)} ${statusPill(t.status)}</h3><div class="mut">${esc(t.description||'')}</div>
-        <div class="tmeta">Std ${esc(t.std||'')} · ${t.durationMin} min${t.windowHours?' each · open '+t.windowHours+' hours':''} · ${t.questionCount} questions · ${esc(t.bank)}</div>
+        <div class="tmeta">${t.stds.length>1?'<span class="pill ok">Shared: '+stdNames(t.stds)+'</span> ':stdNames(t.stds)+' · '}${t.durationMin} min${t.windowHours?' each · open '+t.windowHours+' hours':''} · ${t.questionCount} questions · ${esc(t.bank)}</div>
         ${t.status==='draft'||t.status==='public'?(t.status==='public'?`<div class="tmeta">Open any time, no code · Tries started: <b>${t.started}</b> · Submitted: <b>${t.submitted}</b></div>`:''):`<div class="tmeta">${fdt(t.start)} → ${ftime(t.end)} · Started: <b>${t.started}</b> · Submitted: <b>${t.submitted}</b></div>`}</div>
        ${t.status==='live'?`<div class="codebox"><small>Exam code</small><b>${esc(t.code)}</b></div>`:''}</div>
       <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
-        ${t.status==='draft'?`<button class="btn pri sm" data-rel="${t.id}">Release code</button>`:''}
+        ${t.status==='draft'?`<button class="btn pri sm" data-rel="${t.id}">Release code${t.stds.length>1?' to '+stdNames(t.stds):''}</button>`:''}
         ${t.status==='live'?`<button class="btn sm danger" data-stop="${t.id}">Stop exam now</button>`:''}
         ${t.status!=='draft'?`<button class="btn ${t.status==='live'?'':'pri '}sm" data-res="${t.id}">Results</button>`:''}
         <button class="btn sm" data-print="${t.id}">Paper</button><button class="btn sm" data-key="${t.id}">Answer key</button>
-        <select class="sm" data-cpt="${t.id}" title="Give this paper to another Std" style="padding:6px 8px;border-radius:2px"><option value="">Give to another Std…</option>${['8','9','10'].filter(x=>x!==t.std).map(x=>`<option value="${x}">Std ${x}</option>`).join('')}</select><button class="btn sm danger" data-delt="${t.id}">Delete</button></div></div>`).join(''):'<div class="empty"><b>No papers yet</b>Upload a book, then make your first paper.</div>';
+        <select class="sm" data-cpt="${t.id}" title="Give this paper to another Std" style="padding:6px 8px;border-radius:2px"><option value="">Assign to another Std…</option>${['8','9','10'].filter(x=>!t.stds.includes(x)).map(x=>`<option value="${x}">Also give to Std ${x}</option>`).join('')}${t.stds.length>1&&t.status!=='closed'?t.stds.map(x=>`<option value="-${x}">Remove from Std ${x}</option>`).join(''):''}</select><button class="btn sm danger" data-delt="${t.id}">Delete</button></div></div>`).join(''):'<div class="empty"><b>No papers yet</b>Upload a book, then make your first paper.</div>';
+    // redraw only when something changed, so a button never disappears under the finger
+    const L=$('#tlist');if(L._html===html&&L.querySelector('.tcard,.empty'))return;L._html=html;L.innerHTML=html;
     document.querySelectorAll('[data-res]').forEach(b=>b.onclick=()=>{state.testView=+b.dataset.res;rTests()});
     document.querySelectorAll('[data-print]').forEach(b=>b.onclick=()=>printPaper(+b.dataset.print,false));
     document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>printPaper(+b.dataset.key,true));
-    document.querySelectorAll('[data-rel]').forEach(b=>b.onclick=async()=>{if(!confirm('Release the code now? Students will see it immediately and the timer starts for everyone.'))return;try{const x=await api('owner/tests/'+b.dataset.rel+'/release',{method:'POST'});toast('Code released: '+x.code);draw()}catch(e){toast(e.message)}});
-    document.querySelectorAll('[data-stop]').forEach(b=>b.onclick=async()=>{if(!confirm('Stop this exam now? Everyone is submitted immediately.'))return;try{await api('owner/tests/'+b.dataset.stop+'/stop',{method:'POST'});draw()}catch(e){toast(e.message)}});
+    const redraw=()=>{$('#tlist')._html='';return draw()},byId=id=>r.tests.find(y=>y.id===+id);
+    document.querySelectorAll('[data-rel]').forEach(b=>b.onclick=async()=>{
+      const t=byId(b.dataset.rel);if(!await ask('Release the code?',`“${t.title}” goes to ${stdNames(t.stds)} now.\n\nThe code shows on every ${stdNames(t.stds)} student's page within a few seconds${t.windowHours?', and the paper stays open for '+t.windowHours+' hours.':', and the '+t.durationMin+' minutes start for everyone.'}`,'Release code'))return;
+      b.disabled=true;b.textContent='Releasing…';let x=null,er=null;
+      for(let k=0;k<3&&!x;k++)try{x=await api('owner/tests/'+t.id+'/release',{method:'POST'})}catch(e){er=e;if(e.status&&e.status<500)break;await new Promise(z=>setTimeout(z,900))}      // weak internet: try again by itself
+      if(x)ask('Code released: '+x.code,`${stdNames(x.stds)} students can see it on their page now, under “Code paper”.`,'OK');else if(!er.silent)ask('Code not released',er.message+'\n\nPlease press Release code again.','OK');
+      redraw()});
+    document.querySelectorAll('[data-stop]').forEach(b=>b.onclick=async()=>{const t=byId(b.dataset.stop);if(!await ask('Stop this exam now?',`Everyone in ${stdNames(t.stds)} is submitted immediately.`,'Stop exam'))return;try{await api('owner/tests/'+t.id+'/stop',{method:'POST'})}catch(e){toast(e.message)}redraw()});
     document.querySelectorAll('[data-cpt]').forEach(x=>x.onchange=async()=>{
-      const std=x.value,t=r.tests.find(y=>y.id===+x.dataset.cpt);x.value='';x.blur();if(!std)return;
-      if(!confirm('Give “'+t.title+'” to Std '+std+' also?\n\nStd '+std+' gets its own copy with separate results. '+(t.status==='public'?'It is a public paper, so they can take it straight away.':'It starts only when you release its code.')))return;
-      const send=async body=>{await api('owner/tests/'+t.id+'/copy',{method:'POST',body});toast('Added to Std '+std+'. Open the Std '+std+' tab to see it')};
-      try{await send({std})}catch(e){if(e.code!=='NEED_MIN')return toast(e.message);const m=prompt('This exam was stopped early. How many minutes should Std '+std+' get?','30');if(m)try{await send({std,durationMin:+m})}catch(e2){toast(e2.message)}}});
+      const v=x.value,t=byId(x.dataset.cpt);x.value='';x.blur();if(!v)return;const std=v.replace('-','');
+      const send=body=>api('owner/tests/'+t.id+'/share',{method:'POST',body});
+      try{
+        if(v[0]==='-'){if(!await ask('Remove from Std '+std+'?',`Std ${std} students will not see “${t.title}” any more.`,'Remove'))return;await send({std,on:false});toast('Removed from Std '+std);return redraw()}
+        const msg=t.status==='closed'?`This exam is over for ${stdNames(t.stds)}, so Std ${std} gets the same paper fresh. Release its code from the Std ${std} tab.`:t.status==='public'?`It is a public paper, so Std ${std} can take it straight away.`:t.status==='live'?`The exam is running now. Std ${std} gets the same code (${t.code}) and the same end time straight away.`:`Same questions, same answers, one code. Press Release code once, from any of these Std tabs, and it goes to ${stdNames([...t.stds,std])} together.`;
+        if(!await ask('Give “'+t.title+'” to Std '+std+' also?',msg,'Give to Std '+std))return;
+        let y;try{y=await send({std})}catch(e){if(e.code!=='NEED_MIN')throw e;const m=await new Promise(ok=>{modal('How many minutes for Std '+std+'?','<label class="fld">Minutes<input name="m" type="number" min="1" max="300" value="30"></label>',f=>{ok(+f.m)},'Give paper')});y=await send({std,durationMin:m})}
+        toast(y.fresh?'Added to Std '+std+'. Open the Std '+std+' tab to release it':'Now shared: '+stdNames(y.stds));redraw()
+      }catch(e){if(!e.silent)ask('Not done',e.message,'OK')}});
     document.querySelectorAll('[data-delt]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this paper and all student results for it? If it is running, students are cut off.'))return;try{await api('owner/tests/'+b.dataset.delt,{method:'DELETE'});toast('Deleted');draw()}catch(e){toast(e.message)}});
    }catch(e){if(!e.silent)$('#tlist').innerHTML='<div class="und err">'+esc(e.message)+'</div>'}
   };
@@ -619,7 +637,7 @@ async function rTestResults(id){
     const pc=x=>x.totalMarks?Math.round(x.obtained/x.totalMarks*100)+'%':'–';
     $('#app').innerHTML=`<div class="card"><div class="tabhead"><button class="btn sm" id="bk">← All papers</button><h2>${esc(t.title)}</h2>${statusPill(t.status)}
       ${t.kind==='public'?'':`<div class="codebox" style="margin-left:auto"><small>Exam code</small><b>${esc(t.code||'')}</b></div>`}</div>
-      <div class="tmeta">${t.kind==='public'?'Open any time':fdt(t.start)+' → '+ftime(t.end)} · ${t.durationMin} min · ${r.questions.length} questions · <b>${sub.length}</b> submitted, <b>${inp.length}</b> writing now, <b>${none.length}</b> not started</div>
+      <div class="tmeta">${stdNames(t.stds)} · ${t.kind==='public'?'Open any time':fdt(t.start)+' → '+ftime(t.end)} · ${t.durationMin} min · ${r.questions.length} questions · <b>${sub.length}</b> submitted, <b>${inp.length}</b> writing now, <b>${none.length}</b> not started</div>
       <div style="margin:12px 0"><button class="btn sm" id="csv">Download results (CSV)</button> <button class="btn sm" id="rf">↻ Refresh</button> <span class="mut" style="font-size:12px">auto-refreshes every 10 s</span></div>
       <table class="rtab"><tr><th>Student</th><th>Status</th><th class="r">MCQ</th>${hasW?'<th class="r">Written</th>':''}<th class="r">Total</th><th>Submitted</th><th></th><th></th></tr>
       ${rows.map(x=>`<tr><td><b>${esc(x.name)}</b><div class="mut" style="font-size:12px">${esc(x.phone)}</div></td>
@@ -661,15 +679,23 @@ async function rStudentHome(){
   await refreshHome(true);
   timers.push(setInterval(tickHome,1000));timers.push(setInterval(()=>refreshHome(),4000));
 }
+let homeBusy=false,homeFail=0,seenLive=null;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&auth.role==='student'&&home&&!exam)refreshHome()});
+window.addEventListener('online',()=>{if(auth.role==='student'&&home&&!exam)refreshHome()});
 async function refreshHome(first){
-  if(exam)return;
-  try{const h=await api('student/home');offset=h.now-Date.now();auth.name=h.student.name;const sig=JSON.stringify(h.tests);const same=home&&home._sig===sig;home=h;home._sig=sig;if(!same||first)drawHome()}
-  catch(e){if(e.silent)return;if(first||!home)$('#app').innerHTML='<div class="und err">'+esc(e.message)+'</div>'}
+  if(exam||(homeBusy&&!first))return;homeBusy=true;if(first&&!home){seenLive=null;homeTab=null}
+  try{const h=await (first?api:api0)('student/home');if(exam)return;homeFail=0;const w0=$('#offl');if(w0)w0.remove();
+    // a code just released: open its tab by itself, wherever the student is
+    const lv=h.tests.filter(t=>t.status==='live'&&t.attempt!=='submitted').map(t=>t.id);if(seenLive&&lv.some(i=>!seenLive.includes(i)))homeTab='code';seenLive=lv;
+    offset=h.now-Date.now();auth.name=h.student.name;const sig=JSON.stringify([h.tests,h.publicTests]);const same=home&&home._sig===sig;home=h;home._sig=sig;if(!same||first)drawHome()}
+  catch(e){if(e.silent)return;homeFail++;if(first&&!home)$('#app').innerHTML='<div class="und err">'+esc(e.message)+' Trying again…</div>';
+    else if(homeFail>=2&&!$('#offl')&&$('#app')){const w=document.createElement('div');w.id='offl';w.className='und err';w.textContent='Internet is weak. Trying again by itself, the code will show here as soon as it connects.';$('#app').prepend(w)}}
+  finally{homeBusy=false}
 }
 function drawHome(){
   if(!home||exam)return;
   const T=home.tests,live=T.filter(t=>t.status==='live'&&t.attempt!=='submitted'),done=T.filter(t=>t.attempt==='submitted'||t.status==='closed');
-  const keep=$('#codein')?$('#codein').value:'';
+  const keep={};let foc=null;document.querySelectorAll('.codein').forEach(c=>{keep[c.dataset.t]=c.value;if(document.activeElement===c)foc=c.dataset.t});
   const P=home.publicTests||[];if(homeTab===null)homeTab=live.length||!P.length?'code':'public';
   const pubHTML=P.length?P.map(t=>`<div class="card"><div class="trow"><div style="flex:1;min-width:210px"><span class="pill ok">Open any time</span><h3>${esc(t.title)}</h3><div class="mut">${esc(t.description||'')}</div>
     <div class="tmeta">${t.durationMin} min · ${t.questionCount} questions · ${t.totalMarks} marks</div>
@@ -679,7 +705,7 @@ function drawHome(){
     <div class="tmeta">${t.durationMin} min · ${t.questionCount} questions · ${t.totalMarks} marks</div>
     <div class="tmeta">${t.windowHours?'Open for '+t.windowHours+' hours — closes at <b>'+fdt(t.end)+'</b>':'Closes at <b>'+ftime(t.end)+'</b>'} — <b data-left="${t.end}">${clock(t.end-nowS())}</b> left</div></div>
     ${t.attempt==='inprogress'?`<div style="align-self:center"><button class="btn pri big" data-resume="${t.id}">Resume exam →</button></div>`:`<div class="codebox"><small>Today's exam code</small><b>${esc(t.code)}</b></div>`}</div>
-    ${t.attempt==='inprogress'?'':`<div class="startrow"><input class="codein" id="codein" data-t="${t.id}" placeholder="Enter code" maxlength="10" autocapitalize="characters" autocomplete="off" value="${esc(keep)}"><button class="btn pri big" data-start="${t.id}">Start exam</button></div>
+    ${t.attempt==='inprogress'?'':`<div class="startrow"><input class="codein" data-t="${t.id}" placeholder="Enter code" maxlength="10" autocapitalize="characters" autocomplete="off" value="${esc(keep[t.id]||'')}"><button class="btn pri big" data-start="${t.id}">Start exam</button></div>
     <div class="mut" style="font-size:12px;margin-top:6px">${t.windowHours?'Start any time before it closes. Once you start you get '+t.durationMin+' minutes.':'Once you start, the timer runs until '+ftime(t.end)+'.'} When time ends your answers are submitted automatically.</div>`}</div>`).join('')}
   ${done.length?'<h4>Completed</h4>'+done.map(t=>`<div class="card"><div class="trow"><div style="flex:1"><h3>${esc(t.title)}</h3><div class="tmeta">${fdt(t.start)} · ${t.questionCount} questions</div></div>
     ${t.attempt==='submitted'?`<div class="score"><b>${t.obtained}/${t.totalMarks}</b><small>${t.graded?'final score':'final score'}</small></div><div style="align-self:center"><button class="btn sm" data-result="${t.id}">View result</button></div>`:'<span class="pill mut" style="align-self:center">Not attended</span>'}</div></div>`).join(''):''}
@@ -694,7 +720,7 @@ function drawHome(){
   document.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>startExam(+b.dataset.start));
   document.querySelectorAll('[data-resume]').forEach(b=>b.onclick=()=>resumeExam(+b.dataset.resume));
   document.querySelectorAll('[data-result]').forEach(b=>b.onclick=()=>viewResult(+b.dataset.result));
-  const ci=$('#codein');if(ci){ci.oninput=()=>{ci.value=ci.value.toUpperCase()};ci.onkeydown=e=>{if(e.key==='Enter')startExam(+ci.dataset.t)}}
+  document.querySelectorAll('.codein').forEach(ci=>{ci.oninput=()=>{ci.value=ci.value.toUpperCase()};ci.onkeydown=e=>{if(e.key==='Enter')startExam(+ci.dataset.t)};if(foc===ci.dataset.t){ci.focus();ci.setSelectionRange(ci.value.length,ci.value.length)}});
 }
 let tickBusy=false;
 function tickHome(){
@@ -705,7 +731,7 @@ function tickHome(){
   if(flip&&!tickBusy){tickBusy=true;refreshHome().finally(()=>setTimeout(()=>tickBusy=false,1500))}
 }
 async function startExam(id){
-  const ci=$('#codein'),btn=document.querySelector('[data-start="'+id+'"]');
+  const ci=document.querySelector('.codein[data-t="'+id+'"]'),btn=document.querySelector('[data-start="'+id+'"]');
   const code=ci?ci.value.trim():'';
   if(!code)return toast('Type the exam code first.');
   btn.disabled=true;
