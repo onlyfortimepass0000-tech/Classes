@@ -381,14 +381,19 @@ async function editQs(id){
   box.innerHTML=`<div class="card" style="margin-top:16px"><div class="tabhead"><h3 style="margin:0">Edit questions: ${esc(r.bank.name)}</h3><button class="btn sm" id="edAddM" style="margin-left:auto">+ Add MCQ</button> <button class="btn sm" id="edAddW">+ Add written question</button> <button class="btn sm" id="edClose">Close</button></div>
   <div class="mut" style="margin:6px 0 14px">Change any question, option, correct answer or marks, then press Save on that question.</div>
   ${r.questions.map(q=>`<div class="eqc" data-q="${q.id}" style="border-top:1px solid var(--line);padding:14px 0">
-    <b>Q${q.num}</b> <span class="mut" style="font-size:12px">${q.kind==='mcq'?'MCQ':'Written'}${q.images&&q.images.length?' · has picture (kept)':''}</span>
+    <label style="display:inline-flex;gap:8px;align-items:center;padding:6px 6px 6px 0;cursor:pointer"><input type="checkbox" data-pick="${q.id}" style="width:20px;height:20px"><b>Q${q.num}</b></label> <span class="mut" style="font-size:12px">${q.kind==='mcq'?'MCQ':'Written'}${q.images&&q.images.length?' · has picture (kept)':''}</span>
     <label class="fld" style="margin-top:8px">Question<textarea data-f="text" rows="3" style="width:100%">${esc(q.text||'')}</textarea></label>
     ${q.kind==='mcq'?`<div class="eqo" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${['a','b','c','d'].map(k=>`<label class="fld" style="margin:0">Option ${k.toUpperCase()}<input data-o="${k}" value="${esc((q.options||{})[k]||'')}" style="width:100%"></label>`).join('')}</div>
     <label class="fld" style="margin-top:10px">Correct answer<select data-f="answer"><option value="">— not set —</option>${['a','b','c','d'].map(k=>`<option value="${k}" ${q.answer===k?'selected':''}>${k.toUpperCase()}</option>`).join('')}</select></label>`
     :`<label class="fld">Model answer / key points<textarea data-f="answerText" rows="3" style="width:100%">${esc(q.answerText||'')}</textarea></label>`}
     <label class="fld">Marks<input data-f="marks" type="number" min="1" value="${q.marks||1}" style="width:90px"></label>
-    <button class="btn pri sm" data-sv="${q.id}">Save Q${q.num}</button> <button class="btn sm danger" data-dq="${q.id}">Delete Q${q.num}</button></div>`).join('')}</div>`;
+    <button class="btn pri sm" data-sv="${q.id}">Save Q${q.num}</button> <button class="btn sm danger" data-dq="${q.id}">Delete Q${q.num}</button></div>`).join('')}
+  <div id="pickBar" style="display:none;position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:12px 0"><button class="btn danger" id="pickDel"></button></div></div>`;
   $('#edClose').onclick=()=>{box.innerHTML=''};
+  const picked=()=>[...box.querySelectorAll('[data-pick]:checked')].map(c=>+c.dataset.pick);
+  box.querySelectorAll('[data-pick]').forEach(c=>c.onchange=()=>{const n=picked().length;$('#pickBar').style.display=n?'':'none';$('#pickDel').textContent='Delete selected ('+n+')'});
+  $('#pickDel').onclick=()=>{const ids=picked(),n=ids.length,qs=r.questions.filter(q=>ids.includes(q.id)).map(q=>'Q'+q.num).join(', ');
+    del('Delete '+n+' question'+(n>1?'s':'')+'?',qs+'\n\nRemoved from the book.','owner/questions/delete',()=>{loadBanks();editQs(id)},{method:'POST',body:{ids},msg:x=>x.deleted+' question'+(x.deleted===1?'':'s')+' deleted'})};
   const addQ=kind=>modal(kind==='mcq'?'Add MCQ':'Add written question',`<label class="fld">Question<textarea name="text" rows="3" style="width:100%" required></textarea></label>
     ${kind==='mcq'?`${['a','b','c','d'].map(k=>`<label class="fld">Option ${k.toUpperCase()}<input name="o_${k}"></label>`).join('')}<label class="fld">Correct answer<select name="answer"><option value="a">A</option><option value="b">B</option><option value="c">C</option><option value="d">D</option></select></label>`
     :`<label class="fld">Model answer / key points (used to mark)<textarea name="answerText" rows="3" style="width:100%"></textarea></label>`}
