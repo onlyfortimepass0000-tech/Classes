@@ -400,7 +400,7 @@ async function editQs(id){
     const c=btn.closest('.eqc'),qid=btn.dataset.sv,q=r.questions.find(x=>x.id==qid),body={text:c.querySelector('[data-f=text]').value,marks:+c.querySelector('[data-f=marks]').value||1};
     if(q.kind==='mcq'){const o={};c.querySelectorAll('[data-o]').forEach(i=>o[i.dataset.o]=i.value);body.options=o;const a=c.querySelector('[data-f=answer]').value;if(a)body.answer=a}
     else body.answerText=c.querySelector('[data-f=answerText]').value;
-    try{await api('owner/questions/'+qid,{method:'PATCH',body});Object.assign(q,{text:body.text,marks:body.marks});if(body.options)q.options=body.options;if(body.answer)q.answer=body.answer;if(body.answerText!==undefined)q.answerText=body.answerText;toast('Saved Q'+q.num);loadBanks()}catch(e){toast(e.message)}});
+    try{const sv=await api('owner/questions/'+qid,{method:'PATCH',body});Object.assign(q,{text:body.text,marks:body.marks});if(body.options)q.options=body.options;if(body.answer)q.answer=body.answer;if(body.answerText!==undefined)q.answerText=body.answerText;toast('Saved Q'+q.num+(sv.remarked?'. Marks updated for '+sv.remarked+' student'+(sv.remarked>1?'s':''):''));loadBanks()}catch(e){toast(e.message)}});
 }
 async function loadBanks(pre){
   try{
