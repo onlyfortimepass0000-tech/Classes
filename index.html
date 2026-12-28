@@ -365,8 +365,8 @@ function showOwnerLogin(msg){
 let draft=null,bankCache={};
 function loadScript(src){return new Promise((ok,no)=>{if(document.querySelector('script[src="'+src+'"]'))return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('Could not load '+src));document.head.appendChild(s)})}
 async function rBooks(){
-  $('#app').innerHTML=`<div class="card"><div class="tabhead"><h2>Books</h2><button class="btn pri" id="upBtn" style="margin-left:auto">Upload PDF or photos</button><input type="file" id="upFile" accept="application/pdf,.pdf,image/*" multiple hidden></div>
-  <div class="mut">Upload a question book as a PDF, or photos of the pages (JPG or PNG, choose them in page order). The system reads every question and answer, captures pictures, and tells you if anything could not be read. Then you can make papers from it.</div></div>
+  $('#app').innerHTML=`<div class="card"><div class="tabhead"><h2>Books</h2><button class="btn pri" id="upBtn" style="margin-left:auto">Upload PDF, Word or photos</button><input type="file" id="upFile" accept="application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*" multiple hidden></div>
+  <div class="mut">Upload a question book as a PDF or Word file, or photos of the pages (JPG or PNG, choose them in page order). The system reads every question and answer, captures pictures, and tells you if anything could not be read. Then you can make papers from it.</div></div>
   <div id="upl"></div><div class="card" style="margin-top:16px"><h4 style="margin-top:0">Your books</h4><div id="bankList">Loading…</div></div><div id="bankView"></div>`;
   $('#upBtn').onclick=()=>$('#upFile').click();
   $('#upFile').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)handleUpload(f)};
@@ -445,14 +445,27 @@ async function photosToPdf(files,prog){
 }
 async function handleUpload(files){
   files=files instanceof File?[files]:files;const isImg=f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name),pdfs=files.filter(f=>!isImg(f)),photos=files.filter(isImg);
-  if(pdfs.length>1||(pdfs.length&&photos.length))return toast('Choose one PDF, or one or more photos.');
-  let file=pdfs[0]||photos[0];
+  if(pdfs.length>1||(pdfs.length&&photos.length))return toast('Choose one PDF or Word file, or one or more photos.');
+  let file=pdfs[0]||photos[0],word=null;const isWord=/\.docx$/i.test(file.name)||/wordprocessingml/.test(file.type);
   const box=$('#upl');draft=null;$('#bankView').innerHTML='';
   box.innerHTML=`<div class="card" style="margin-top:16px"><b>Reading “${esc(file.name)}”…</b><div class="mut" id="upProg">Starting…</div></div>`;
   const prog=t=>{const p=$('#upProg');if(p)p.textContent=t};
   try{
+    if(/\.(doc|odt|rtf|pages)$/i.test(file.name))throw new Error('This is an older type of document. Open it and choose Save As → Word (.docx) or PDF, then upload that.');
+    if(isWord){
+      await loadScript('js/bookparser.js');await loadScript('js/docx.js');prog('Reading the Word file…');
+      word=await BookDocx.read(await file.arrayBuffer());
+      if(word.chars<80&&word.photos.length){const nm=file.name;file=await photosToPdf(word.photos.map((b,i)=>new File([b],'p'+i,{type:b.type})),prog);file.name=nm.replace(/\.docx$/i,'');word=null}      // photos pasted in Word
+    }
     if(photos.length){const nm=file.name;file=await photosToPdf(photos,prog);file.name=nm.replace(/\.\w+$/,'')}
     else if(file.size>25*1024*1024)throw new Error('This file is larger than 25 MB. Please upload a smaller PDF.');
+    if(word){
+      prog('Finding questions and answers…');
+      const res=BookParser.parse(word.pages);if(res.questions.some(q=>q.kind==='mcq'&&!q.answer))BookParser.weakMarks(res,word.pages);
+      if(word.lost)res.report.issues.push(word.lost+' picture(s) in the Word file could not be opened. Please check those questions.');
+      res.questions.forEach(q=>{q.images=q.images.map(r=>r.data).filter(Boolean)});
+      draft={name:file.name.replace(/\.docx$/i,'').replace(/[_-]+/g,' '),questions:res.questions,report:res.report};return showDraft();
+    }
     await loadScript('vendor/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='vendor/pdf.worker.min.js';
     await loadScript('js/bookparser.js');
     const doc=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
@@ -486,7 +499,7 @@ async function handleUpload(files){
     await attachImages(doc,res.questions,(i,n)=>prog('Capturing pictures ('+i+'/'+n+')…'));
     draft={name:file.name.replace(/\.pdf$/i,'').replace(/[_-]+/g,' '),questions:res.questions,report:res.report};
     showDraft();
-  }catch(e){box.innerHTML=`<div class="und err" style="margin-top:16px"><b>Could not read this file.</b> ${esc(e.message||'')}<br>Please check that it is a normal PDF (not password-protected).</div>`}
+  }catch(e){box.innerHTML=`<div class="und err" style="margin-top:16px"><b>Could not read this file.</b> ${esc(e.message||'')}${isWord?'':'<br>Please check that it is a normal PDF (not password-protected).'}</div>`}
 }
 function reportHTML(r,qs){
   if(r.scanned)return `<div class="und err"><b>I can't read the questions in this PDF.</b> The pages look like pictures and the reader could not find any text in them. Please try a clearer scan (straight, well lit), or a text-based PDF.</div>`;
