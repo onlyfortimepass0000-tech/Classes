@@ -393,14 +393,16 @@ async function editQs(id){
   const picked=()=>[...box.querySelectorAll('[data-pick]:checked')].map(c=>+c.dataset.pick);
   box.querySelectorAll('[data-pick]').forEach(c=>c.onchange=()=>{const n=picked().length;$('#pickBar').style.display=n?'':'none';$('#pickDel').textContent='Delete selected ('+n+')'});
   $('#pickDel').onclick=()=>{const ids=picked(),n=ids.length,qs=r.questions.filter(q=>ids.includes(q.id)).map(q=>'Q'+q.num).join(', ');
-    del('Delete '+n+' question'+(n>1?'s':'')+'?',qs+'\n\nRemoved from the book.','owner/questions/delete',()=>{loadBanks();editQs(id)},{method:'POST',body:{ids},msg:x=>x.deleted+' question'+(x.deleted===1?'':'s')+' deleted'})};
-  const addQ=kind=>modal(kind==='mcq'?'Add MCQ':'Add written question',`<label class="fld">Question<textarea name="text" rows="3" style="width:100%" required></textarea></label>
+    del('Delete '+n+' question'+(n>1?'s':'')+'?',qs+'\n\nRemoved from the book. The questions after them move up, so no number is left empty.','owner/questions/delete',()=>{loadBanks();editQs(id)},{method:'POST',body:{ids},msg:x=>x.deleted+' question'+(x.deleted===1?'':'s')+' deleted'})};
+  const used=new Set(r.questions.map(q=>q.num)),last=Math.max(0,...used);let hole=Math.min(...used,last+1);while(used.has(hole))hole++;
+  const addQ=kind=>modal(kind==='mcq'?'Add MCQ':'Add written question',`<label class="fld">Question number<input name="num" type="number" min="1" max="${last+1}" value="${hole}" required style="width:90px"></label><div class="mut" style="font-size:12px;margin:-6px 0 12px">${hole<=last?'Q'+hole+' is empty, so it goes there. ':''}If you type a number already in use, the questions after it move down by one.</div>
+    <label class="fld">Question<textarea name="text" rows="3" style="width:100%" required></textarea></label>
     ${kind==='mcq'?`${['a','b','c','d'].map(k=>`<label class="fld">Option ${k.toUpperCase()}<input name="o_${k}"></label>`).join('')}<label class="fld">Correct answer<select name="answer"><option value="a">A</option><option value="b">B</option><option value="c">C</option><option value="d">D</option></select></label>`
     :`<label class="fld">Model answer / key points (used to mark)<textarea name="answerText" rows="3" style="width:100%"></textarea></label>`}
     <label class="fld">Marks<input name="marks" type="number" min="1" value="${kind==='mcq'?1:3}"></label>`,async v=>{
-      try{await api('owner/banks/'+id+'/questions',{method:'POST',body:{kind,text:v.text,answer:v.answer,answerText:v.answerText,marks:v.marks,options:{a:v.o_a,b:v.o_b,c:v.o_c,d:v.o_d}}});toast('Question added');loadBanks();editQs(id)}catch(e){toast(e.message);return false}},'Add');
+      try{const ad=await api('owner/banks/'+id+'/questions',{method:'POST',body:{kind,num:v.num,text:v.text,answer:v.answer,answerText:v.answerText,marks:v.marks,options:{a:v.o_a,b:v.o_b,c:v.o_c,d:v.o_d}}});toast('Added as Q'+ad.num);loadBanks();editQs(id)}catch(e){toast(e.message);return false}},'Add');
   $('#edAddM').onclick=()=>addQ('mcq');$('#edAddW').onclick=()=>addQ('written');
-  box.querySelectorAll('[data-dq]').forEach(b=>b.onclick=()=>del('Delete this question?','It is removed from the book.','owner/questions/'+b.dataset.dq,()=>{loadBanks();editQs(id)}));
+  box.querySelectorAll('[data-dq]').forEach(b=>b.onclick=()=>del('Delete this question?','It is removed from the book. The questions after it move up, so no number is left empty.','owner/questions/'+b.dataset.dq,()=>{loadBanks();editQs(id)}));
   box.querySelectorAll('[data-sv]').forEach(btn=>btn.onclick=async()=>{
     const c=btn.closest('.eqc'),qid=btn.dataset.sv,q=r.questions.find(x=>x.id==qid),body={text:c.querySelector('[data-f=text]').value,marks:+c.querySelector('[data-f=marks]').value||1};
     if(q.kind==='mcq'){const o={};c.querySelectorAll('[data-o]').forEach(i=>o[i.dataset.o]=i.value);body.options=o;const a=c.querySelector('[data-f=answer]').value;if(a)body.answer=a}
