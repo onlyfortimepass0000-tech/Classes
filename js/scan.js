@@ -455,20 +455,76 @@
       e.it.str = e.to + '. ' + t.trim(); if (!e.n) e.it.conf = Math.min(e.it.conf || 100, 50);
     });
   }
+  /* papers numbered (i) (ii) (iii) ..., (1) (2) ... or Question 1: OCR slips in such labels all the time, so they are
+     turned into "1." "2." here and put in order like every other number */
+  var ROMQ = /^[\(\[\{]?\s*([ivxlIVXL1|!]{1,7})\s*[\)\]\}.]\s*(?=\S)/, PARQ = /^[\(\[\{]\s*(\d{1,3})\s*[\)\]\}]\s*(?=\S)/, WORDQ = /^Q(?:uestion|ues?)?\s*[.:]?\s*(\d{1,3})\s*[.:)\-]?\s+(?=\S)/i;
+  function romanVal(t) {
+    t = t.replace(/[1|!lI]/g, 'i').toLowerCase(); var v = 0, m = { i: 1, v: 5, x: 10 }; for (var i = 0; i < t.length; i++) v += m[t[i]] < (m[t[i + 1]] || 0) ? -m[t[i]] : m[t[i]];
+    var s = '', n = v; [[10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']].forEach(function (r) { while (n >= r[0]) { s += r[1]; n -= r[0]; } }); return s === t ? v : 0;
+  }
+  // the numbers of an answer key only go up. ns: as read (0 = unreadable). A number that breaks the order is dropped, a hole is
+  // filled only when exactly the right count of lines stands in it; what stays doubtful is 0, so the owner is asked
+  function keyOrder(ns, strict) {
+    var n = ns.length, sc = [], pv = [], i, j, best = -1; if (!n) return [];
+    for (i = 0; i < n; i++) { sc[i] = ns[i] ? 1 + (ns[i] === i + 1 ? 0.5 : 0) : -1e9; pv[i] = -1; if (!ns[i] || ns[i] < i + 1 - (i ? 0 : 1)) { if (!ns[i]) continue; } for (j = 0; j < i; j++) if (ns[j] && ns[i] - ns[j] >= i - j) { var v = sc[j] + 1 + (ns[i] - ns[j] === i - j ? 0.5 : 0); if (v > sc[i]) { sc[i] = v; pv[i] = j; } } if (best < 0 || sc[i] > sc[best]) best = i; }
+    var out = ns.map(function () { return 0; }), ch = []; for (i = best; i >= 0; i = pv[i]) ch.unshift(i);
+    ch.forEach(function (i, c) {
+      var a = ch[c - 1], b = ch[c + 1], okA = a === undefined ? ns[i] === i + 1 || b !== undefined : ns[i] - ns[a] === i - a, okB = b === undefined || ns[b] - ns[i] === b - i;
+      if (!strict || (okA && okB)) out[i] = ns[i];
+      if (a === undefined ? ns[i] === i + 1 : ns[i] - ns[a] === i - a) for (var k = (a === undefined ? 0 : a + 1); k < i; k++) out[k] = ns[i] - (i - k);
+    });
+    return out;
+  }
+  function questionLabels(pages) {
+    var q = [], k = [], inKey = false, abc = 0, dig = 0, hits = { rom: 0, par: 0, word: 0 };
+    pages.forEach(function (p) { if (!p.ocr) return; (BP.splitColumns(p.items, p.width) || [p.items]).forEach(function (col) { col.slice().sort(function (a, b) { return b.y - a.y || a.x - b.x; }).forEach(function (t) { if (BP.KEY_HEAD.test(t.str)) { inKey = true; return; } (inKey ? k : q).push(t); }); }); });
+    q.forEach(function (t) { if (LABEL_ANY.test(t.str)) abc++; else if (WORDQ.test(t.str)) hits.word++; else if (ROMQ.test(t.str) && !/^\s*\d/.test(t.str)) hits.rom++; else if (PARQ.test(t.str)) hits.par++; else if (QSTART.test(t.str)) dig++; });
+    var st = Object.keys(hits).sort(function (a, b) { return hits[b] - hits[a]; })[0]; if (hits[st] < 3 || hits[st] <= 1.5 * dig || abc < hits[st]) return;
+    var re = { rom: ROMQ, par: PARQ, word: WORDQ }[st], val = function (x) { return st === 'rom' ? romanVal(x) : +x; };
+    q.forEach(function (t) { var m = re.exec(t.str); if (m && !LABEL_ANY.test(t.str)) t.str = val(m[1]) + '. ' + t.str.slice(m[0].length); });
+    // the key: one list, or one per "Question 2" / "Section B"; several answers may stand on a line: "(i) b (ii) c (iii) a"
+    var lab = { rom: '([ivxlIVXL1|!]{1,7})', par: '(\\d{1,3})', word: '(\\d{1,3})' }[st], many = new RegExp('[\\(\\[\\{]?\\s*' + lab + '\\s?[\\)\\]\\}.:\\-]+\\s*[\\(\\[]?([a-dA-D¢©])[\\)\\]]?(?=\\W|$)', 'g'), sets = [[]], last = 0;
+    k.forEach(function (t) {
+      if (/^\W*(?:question|section|part|group)\b.{0,12}$/i.test(t.str) && !(st === 'word' && WORDQ.test(t.str))) { sets.push([]); return; }
+      var h = [], m; many.lastIndex = 0; while ((m = many.exec(t.str))) h.push({ t: t, n: val(m[1]), a: /[¢©]/.test(m[2]) ? 'c' : m[2].toLowerCase() }); var set = sets[sets.length - 1];
+      if (h.length > 1) { t.many = []; h.forEach(function (x) { set.push(x); }); }
+      else if ((m = re.exec(t.str))) set.push({ t: t, n: val(m[1]), rest: t.str.slice(m[0].length) });
+      else if (t.str.length <= 8) set.push({ t: t, n: 0, rest: (/([a-dA-D])[\)\].]?$/.exec(t.str) || [])[1] || '' });
+    });
+    pages.forEach(function (p) { (p.keyItems || []).forEach(function (t) { var m = /^(\d{1,3})\. [a-d]$/.exec(t.str); if (m) last = +m[1]; }); });      // the list went on over the page
+    sets.forEach(function (set) {
+      var to = keyOrder(set.map(function (x) { return x.n; }), st === 'rom'); if (last && set.length && set[0].n === last + 1 && set.every(function (x, i) { return x.n === last + 1 + i; })) to = set.map(function (x) { return x.n; });
+      set.forEach(function (x, i) { if (x.a) { if (to[i]) x.t.many.push(to[i] + '. ' + x.a); } else if (to[i] && x.rest) x.t.str = to[i] + '. ' + x.rest; else if (x.n) x.t.str = '?'; });
+    });
+    k.forEach(function (t) { if (t.many) t.str = t.many.join('   ') || '?'; });
+  }
   /* a paper whose options are 1) 2) 3) 4) or (i) (ii) (iii) (iv): turn the labels into a-d first, so everything below works the same */
   function letterLabels(pages) {
     pages.forEach(function (p) { if (p.ocr) { p.keyItems = p.items.filter(function (t) { return t.key; }); p.items = p.items.filter(function (t) { return !t.key; }); } });
     var num = /^[\(\[]?\s*([1-4])\s*[\)\]]\s*(?=\S)/, rom = /^[\(\[]\s*([iIl1|!vV]{1,4}|[fn]i?|it|li)\s*[\)\]]\s*(?=\S)/, abc = /^[\(\[]?\s*[a-dA-D]\s*[\)\].]/, c = { num: 0, rom: 0, abc: 0 };
+    // questions (1) (2) ... with options 1) 2) 3) 4), or the other way round: the bracket tells them apart
+    var big = [0, 0], low = [0, 0]; pages.forEach(function (p) { if (p.ocr) p.items.forEach(function (t) { var m = /^([\(\[]?)\s*(\d{1,2})\s*[\)\]]\s*\S/.exec(t.str); if (m) (+m[2] > 4 ? big : low)[m[1] ? 1 : 0]++; }); });
+    if (big[1] >= 2 && low[0] >= 4) num = /^([1-4])\s*[\)\]]\s*(?=\S)/; else if (big[0] >= 2 && low[1] >= 4) num = /^[\(\[]\s*([1-4])\s*[\)\]]\s*(?=\S)/;
     pages.forEach(function (p) { if (p.ocr) p.items.forEach(function (t) { if (abc.test(t.str)) c.abc++; if (num.test(t.str)) c.num++; if (/^[\(\[]\s*(i{1,3}|iv|l|ll|lll|lv|[1l]v)\s*[\)\]]/i.test(t.str)) c.rom++; }); });
     var st = c.rom >= 4 && c.rom > 1.5 * c.num && c.abc < 0.4 * c.rom ? 'rom' : c.num >= 4 && c.abc < 0.4 * c.num ? 'num' : ''; if (!st) return '';
+    var past = false; pages.forEach(function (p) { if (p.ocr) p.items.slice().sort(function (a, b) { return b.y - a.y; }).forEach(function (t) { if (BP.KEY_HEAD.test(t.str)) past = true; t.inKey = past; }); });
     pages.forEach(function (p) {
       if (!p.ocr) return; var em = p.em, hit = function (t) { return (st === 'num' ? num : rom).exec(t.str); };
       var xs = p.items.filter(function (t) { return /^\s*(?:Q\S{0,8}?\s*)?\d{1,3}\s?\.\s/.test(t.str); }).map(function (t) { return t.x; });
       p.items.forEach(function (t) {
-        var m = hit(t); if (!m || (st === 'num' && xs.some(function (x) { return Math.abs(x - t.x) < 0.5 * em; }))) return;
-        var v = st === 'num' ? +m[1] : /v/i.test(m[1]) ? 4 : /^it$|^li$|^n$/i.test(m[1]) ? 2 : Math.min(3, m[1].length); t.str = '(' + 'abcd'[v - 1] + ') ' + t.str.slice(m[0].length);
+        var m = !t.inKey && hit(t); if (!m || (st === 'num' && xs.some(function (x) { return Math.abs(x - t.x) < 0.5 * em; }))) return;
+        t.str = '(' + let4(m[1]) + ') ' + t.str.slice(m[0].length); t.opt = true;
       });
     });
+    // the answers are written the same way: "Ans: (ii)", "5. (iii)", "7 - 2"
+    function let4(x) { var v = st === 'num' ? +x : /v/i.test(x) ? 4 : /^it$|^li$|^n$/i.test(x) ? 2 : Math.min(3, x.length); return 'abcd'[v - 1]; }
+    var T = st === 'num' ? '([1-4])' : '([iIl1|!]{1,3}|[iIl1|!][vV])', inKey = false, under = new RegExp('^(\\W*(?:correct\\s+)?ans\\w*\\s*[:.\\-\\u2013=]*\\s*)[\\(\\[]?' + T + '(?:\\s?[.)\\]]+|(?=\\s*$))', 'i'), pair = new RegExp('((?:^|\\s)(?:Q[a-z]{0,7}\\s*[.:]?\\s*)?[\\(\\[]?(?:\\d{1,3}|[ivxl]{1,7})\\s?[.)\\]:\\-\\u2013=]+\\s*(?:ans\\w*\\s*[:.\\-]*\\s*)?)' + (st === 'num' ? '[\\(\\[]?' : '[\\(\\[]') + T + '(?:\\s?[.)\\]]+|(?=\\s|$))', 'gi');
+    pages.forEach(function (p) { if (p.ocr) p.items.slice().sort(function (a, b) { return b.y - a.y; }).forEach(function (t) {
+      if (BP.KEY_HEAD.test(t.str)) { inKey = true; return; } if (t.opt) return; var was = t.str;
+      t.str = t.str.replace(under, function (m, a, b) { return a + '(' + let4(b) + ')'; }); if (inKey) t.str = t.str.replace(pair, function (m, a, b) { return a + '(' + let4(b) + ')'; });
+      if (st === 'rom' && t.str !== was) p.lookAlike = true;
+    }); });
+    if (st === 'rom') pages.forEach(function (p) { p.romOpt = p.ocr; });
     return st;
   }
   function repairLabels(page, em) {
@@ -623,6 +679,33 @@
     });
     rows.sort(function (a, b) { return a.y - b.y; }); rows = rows.slice(0, 80);
     var out = [], n = 0, prev = null, seen = {};
+    // "1. Ans: (ii)", or answers that are digits: not a list of letters, the words read from it are used
+    if (under.filter(function (t) { return /^\W*(?:Q\S{0,8}\s*)?\d{1,3}\W*ans/i.test(t.str) || /[\(\[]\s*(?:i{2,3}|iv|vi{0,3}|ix|x[ivx]*)\s*[\)\]]\s*(?:\S\s*[\(\[]|$)/i.test(t.str) || /^\W*\d{1,3}\s?[.):\]\-]\s*[\(\[]?\s*(?:iv|i{1,3}|[1-4])\s*[\)\].]?$/i.test(t.str); }).length >= Math.max(1, 0.3 * under.length)) return Promise.resolve();
+    // "(i) b   (ii) c": the numbers are roman. Each line is one answer: its place in the list gives the number, its last letter the answer
+    var isRom = function (t) { return ROMQ.test(t.str) && !/^\W*\d/.test(t.str); }, rq = under.filter(isRom);
+    if (rq.length >= 3 && rq.length >= 0.5 * under.length) {
+      var gaps = rows.slice(1).map(function (q, i) { return q.y - rows[i].y; }).filter(function (d) { return d > 0.7 * em; }).sort(function (a, b) { return a - b; }), pitch = gaps[gaps.length >> 1] || 1, parts = [[]], heads = [];
+      if (rq.some(function (t) { return t.str.length > 14 || under.some(function (u) { return u !== t && Math.abs(u.y - t.y) < 0.5 * pg.em && isRom(u); }); })) return Promise.resolve();      // several on a line, or answers in words: the text is used
+      rows.forEach(function (q) {
+        q.t = under.filter(function (t) { return Math.abs((r.H - t.y) * s - 0.3 * em - q.y) < 0.6 * em; })[0];
+        if (q.t && /[A-Za-z]{4}/.test(q.t.str.replace(ROMQ, ''))) { if (heads.indexOf(q.t) < 0) heads.push(q.t); if (parts[parts.length - 1].length) parts.push([]); } else parts[parts.length - 1].push(q);       // "Question 2": a new list starts
+      });
+      parts.forEach(function (R) {
+        var votes = {}, best0 = null, all = 0;
+        R.forEach(function (q) { q.i = Math.round((q.y - R[0].y) / pitch); var m = q.t && isRom(q.t) && ROMQ.exec(q.t.str), v = m ? romanVal(m[1]) : 0; if (v) { votes[v - q.i] = (votes[v - q.i] || 0) + 1; all++; } });
+        Object.keys(votes).forEach(function (o) { if (best0 === null || votes[o] > votes[best0]) best0 = o; });
+        if (best0 === null || votes[best0] < 0.6 * all || (votes[best0] < 3 && R.length > 3)) { if (R.length) seen.miss = 1; return; }
+        R.forEach(function (q) {
+          var v = q.i + (+best0), k = q.l.slice().sort(function (a, b) { return a.x1 - b.x1; }), z = k[k.length - 1]; if (v < 1 || R.some(function (o) { return o !== q && o.i === q.i; })) return;
+          if (k.length > 1 && z.w < 0.28 * em) z = k[k.length - 2];                 // a bracket or dot after the letter
+          var f = looks(ctx, z.x0, z.y0, z.x1 - z.x0 + 1, z.h), sh = f.bl > (k.length > 1 ? 0.5 : 0.7) && f.bl > f.p && f.sure ? f.l : '', tx = q.t ? (/[\)\]\}.\s]\s*[\(\[]?([a-dA-D¢©])[\)\].]?\s*$/.exec(q.t.str) || [])[1] : ''; tx = /[¢©]/.test(tx || '') ? 'c' : (tx || '').toLowerCase();
+          var L = sh && tx && sh !== tx ? '' : sh || tx; if (!L) { seen.miss = 1; return; }
+          n++; out.push({ str: v + '. ' + L, x: z.x0 / s - 3 * pg.em, y: r.H - (z.y1 - 0.1 * em) / s, w: 3 * pg.em, h: pg.em, conf: 90, key: true });
+        });
+      });
+      if (n >= 3) { heads.forEach(function (t) { t.key = true; }); pg.items = pg.items.filter(function (t) { return under.indexOf(t) < 0 || heads.indexOf(t) >= 0; }).concat(out); }
+      return Promise.resolve();
+    }
     rows.forEach(function (q) {
       var g = []; q.l.forEach(function (k) {
         // two digits that touch count as two
@@ -716,7 +799,8 @@
         }).then(function () { return run(w); });
       }
       return Promise.all(ws.map(run));
-    }).then(function () { letterLabels(todo); todo.forEach(function (p) { if (p.ocr) repairLabels(p, p.em); }); renumber(todo); todo.forEach(function (p) { if (p.ocr) repairLabels(p, p.em); }); renumber(todo);
+    }).then(function () { letterLabels(todo); questionLabels(todo); todo.forEach(function (p) { if (p.ocr) repairLabels(p, p.em); }); renumber(todo); todo.forEach(function (p) { if (p.ocr) repairLabels(p, p.em); }); renumber(todo);
+      todo.forEach(function (p) { if (p.romOpt) p.items.forEach(function (t) { t.str = t.str.replace(/^(\([a-d]\)\s*)[\(\[][iIl1|!vVfy]{1,4}(?:[\)\]]|\s)\s*(?=\S)/, '$1'); }); });
       todo.forEach(function (p) { if (!p.look) return; p.items = p.items.filter(function (t) { return t.str !== '?'; }).concat(p.keyItems || []); finish(p.look, itemBoxes(p.items, p.look.scale, p.look.PH)); }); return todo.map(function (p) { return p.num; }); });
   }
 
