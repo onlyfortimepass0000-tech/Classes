@@ -54,15 +54,23 @@
   // a page printed in two columns: returns [left items, right items] (null for an ordinary page)
   function splitColumns(items, width) {
     const its = items.filter(i => i.str && i.str.trim()); if (its.length < 6) return null;
-    const starts = its.filter(i => /^\s*(?:Q\S{0,8}\s*)?\d{1,3}\s?[.)]/.test(i.str)).map(i => ({ x: i.x, n: +/\d+/.exec(i.str)[0] }));
-    const R = starts.filter(s => s.x > width * 0.42 && s.x < width * 0.72); if (!R.length) return null;
+    const S = [[/^\s*(?:Q\S{0,8}\s*[.:]?\s*)?(\d{1,3})\s?[.):]/, x => +x], [/^\s*[(\[](\d{1,3})[)\]]/, x => +x], [/^\s*[(\[]([ivxl]{1,7})[)\]]/i, roman], [/^\s*([ivxl]{1,7})\s?[.)]/i, roman], [/^\s*Q(?:uestion|ues?)?\s*[.:]?\s*(\d{1,3})\b/i, x => +x]];
+    for (const st of S) { const c = columnsBy(items, its, width, st); if (c) return c; }
+    return null;
+  }
+  function columnsBy(items, its, width, st) {
+    const num = t => { const m = st[0].exec(t); return m ? st[1](m[1]) : 0; };
+    const starts = its.filter(i => num(i.str)).map(i => ({ x: i.x, n: num(i.str), y: i.y, h: i.h || 10, br: !/^\s*(?:Q|\d{1,3}\s?[.:])/i.test(i.str) }));
+    // "1) ...   2) ..." side by side are options, and "9. c  10. b | 11. c" is a long line of answers: neither is a column of questions
+    const pair = s => (s.br && s.n >= 2 && s.n <= 4 && starts.some(o => o.br && o.n === s.n - 1 && o.x < s.x - 40 && Math.abs(o.y - s.y) < 2.2 * s.h)) || (() => { const left = its.filter(i => i.x < s.x && Math.abs(i.y - s.y) < 3).sort((a, b) => a.x - b.x), z = left[left.length - 1], str = left.map(i => i.str).join(' '); if (s.br && s.n >= 2 && s.n <= 4 && z && (s.x - z.x - (z.w || 0) < 24 || new RegExp('(?:^|\\s)[(\\[]?(?:' + (s.n - 1) + '|' + 'i'.repeat(s.n - 1) + ')[.)\\]]', 'i').test(str))) return true; if (z && s.x - z.x - (z.w || 0) < 14) return true; const t = str.match(/(?:\d{1,3}|[ivxl]{1,7})\s?[.):\]\-\u2013]+\s*[(\[]?(?:[a-d]|[1-4]|iv|i{1,3})(?![a-z])/gi); return !!t && t.length > 2; })();
+    const R = starts.filter(s => s.x > width * 0.42 && s.x < width * 0.72 && !pair(s)); if (!R.length) return null;
     const rx = R.map(s => s.x).sort((a, b) => a - b)[Math.floor(R.length / 2)], cut = Math.min.apply(null, R.filter(s => Math.abs(s.x - rx) < width * 0.04).map(s => s.x)) - width * 0.012;
     const right = R.filter(s => Math.abs(s.x - rx) < width * 0.04), left = starts.filter(s => s.x < width * 0.35);
     if (!left.length || !right.some(r => left.some(l => r.n > l.n))) return null;
     // options printed in a grid also stand on the right, but a real column of questions has its own (a) for every (b)
     const lab = k => its.filter(i => i.x >= cut && new RegExp('^\\s*[\\(\\[]?\\s*' + k + '\\s?[.)\\]]', 'i').test(i.str)).length;
     if (lab('b') + lab('d') > 0 && lab('a') < 0.5 * Math.max(lab('b'), lab('d'))) return null;
-    const cross = its.filter(i => i.x < cut - 2 && i.x + i.w > cut + 6), top = Math.max.apply(null, its.filter(i => Math.abs(i.x - rx) < width * 0.04 && /^\s*(?:Q\S{0,8}\s*)?\d/.test(i.str)).map(i => i.y));
+    const cross = its.filter(i => i.x < cut - 2 && i.x + i.w > cut + 6), top = Math.max.apply(null, its.filter(i => Math.abs(i.x - rx) < width * 0.04 && num(i.str)).map(i => i.y));
     if (cross.filter(i => i.y <= top + 3).length > Math.max(1, its.length * 0.04)) return null;
     return [items.filter(i => i.x < cut || cross.includes(i)), items.filter(i => i.x >= cut)].map((g, k) => Object.assign(g, { x0: k ? cut : -1e9, x1: k ? 1e9 : cut }));
   }
@@ -77,10 +85,46 @@
       const from = h.at, to = i + 1 < run.length ? run[i + 1].at : l.text.length;
       let txt = l.text.slice(from, to).replace(/\s+$/, '');
       const e = from + txt.length - 1;
-      return Object.assign({}, l, { text: txt, x: l.cx0[from], endX: l.cx1[Math.max(from, Math.min(e, l.cx1.length - 1))], cx0: null, cx1: null, inline: true });
+      return Object.assign({}, l, { text: txt, x: l.cx0[from], endX: l.cx1[Math.max(from, Math.min(e, l.cx1.length - 1))], cx0: null, cx1: null, inline: true, from });
     });
   }
 
+  /* Options printed as a 2 x 2 table whose cells wrap: put every cell together again, in the order a, b, c, d.
+     Only touched when some cell really has more than one line or stands on its own height. */
+  function grid(lines) {
+    const LAB = [/^[(\[]?([a-dA-D])\s?[.)\]](?!\w*\()\s*\S/, /^[(\[]?([1-4])[)\]]\s*\S/, /^[(\[]?(iv|i{1,3})[.)\]]\s*\S/i], NUM = [x => 'abcd'.indexOf(x.toLowerCase()) + 1, x => +x, roman];
+    const spots = [];                                    // places where a printed column can start: line starts and wide gaps
+    lines.forEach((l, i) => { if (!l.cx0 || l.hard || /^\W*(?:ans|correct|key|sol)/i.test(l.text)) return; const re = /(?:^|\s)\s*(?=\S)/g; let m; while ((m = re.exec(l.text))) { const at = m.index + m[0].length, t = l.text.slice(at); LAB.forEach((q, s) => { const h = q.exec(t); if (h) spots.push({ i, at, s, v: NUM[s](h[1]), x: l.cx0[at], y: l.vy, h: l.h || 10 }); }); if (re.lastIndex === m.index) re.lastIndex++; } });
+    const out = [], done = new Set(), put = {};
+    spots.filter(p => p.v === 1 && !p.at).forEach(p => {
+      if (done.has(p.i)) return;
+      const same = (v, x, from) => spots.filter(q => q.s === p.s && q.v === v && Math.abs(q.i - p.i) < 14 && (x === null ? q.x > p.x + 60 : Math.abs(q.x - x) < 7) && q.y <= from + 0.5 && p.y - q.y < 16 * p.h);
+      const b = same(2, null, p.y + 5 * p.h).sort((m, n) => Math.abs(m.y - p.y) - Math.abs(n.y - p.y))[0]; if (!b || Math.abs(b.y - p.y) > 5 * p.h) return;
+      const c = same(3, p.x, p.y - 1)[0], d = c && same(4, b.x, b.y - 1)[0]; if (!d || Math.abs(c.y - d.y) > 5 * p.h) return;
+      if (spots.some(q => q.s === p.s && q.v === 1 && q.i !== p.i && !q.at && q.y < p.y && q.y > c.y && Math.abs(q.x - p.x) < 7)) return;
+      const X = b.x - 4, top = Math.min(p.i, b.i), cell = { a: [], b: [], c: [], d: [] };
+      const torn = l => { const k = l.cx0.findIndex((x, n) => x >= X && /\S/.test(l.text[n])); return k > 0 && /\S/.test(l.text[k - 1]); };
+      const cut = l => { let k = 0; while (k < l.text.length && (l.cx0[k] < X || /\s/.test(l.text[k]))) k++; const part = (f, t) => { const raw = l.text.slice(f, t), tx = raw.trim(); if (!tx) return null; const s0 = f + raw.search(/\S/), e0 = s0 + tx.length; return Object.assign({}, l, { text: tx, x: l.cx0[s0], endX: l.cx1[e0 - 1], cx0: l.cx0.slice(s0, e0), cx1: l.cx1.slice(s0, e0) }); }; return [part(0, k), part(k, l.text.length)]; };
+      let last = Math.max(c.i, d.i), k = top, bad = false;
+      for (; k <= last; k++) { const l = lines[k]; if (!l.cx0 || torn(l)) { bad = true; break; } const [L, R] = cut(l); if (L) (l.vy > c.y + 1 ? cell.a : cell.c).push(L); if (R) (l.vy > d.y + 1 ? cell.b : cell.d).push(R); }
+      if (bad) return;
+      const diff = c.y - d.y; let below = 0;             // c starts higher than d: the cells are centred, c ends lower by as much
+      for (; k < lines.length && lines[k].cx0 && !torn(lines[k]); k++) {
+        const l = lines[k], [L, R] = cut(l), prev = Math.min.apply(null, cell.c.concat(cell.d).map(z => z.vy)); if (prev - l.vy > 1.75 * p.h) break;
+        if (R && !L) { cell.d.push(R); last = k; continue; }
+        const pc = cell.c[cell.c.length - 1]; if (/^\W*(?:ans|correct|sol|expl|hint|note|section|part\b|q(?:ues|\W?\d))/i.test(l.text) || /^\s*[(\[]?(?:\d{1,3}|[ivxl]{1,7})\s?[.)\]]/i.test(l.text) || Math.abs(L.x - p.x) > 30 || pc.endX < p.x + 0.55 * (X - p.x)) break;
+        if (diff < -2 || (diff > 2 && ++below > Math.round(diff / (1.1 * p.h)) + 1)) break;
+        if (R && R.x > X + 30) break;
+        cell.c.push(L); if (R) cell.d.push(R); last = k;
+      }
+      if (last - top + 1 === 2 && cell.a.length === 1 && cell.c.length === 1 && cell.b.length === 1 && cell.d.length === 1 && p.i === b.i && c.i === d.i) return;   // two plain rows
+      const right = Math.max.apply(null, lines.map(l => l.endX)), all = [];
+      'abcd'.split('').forEach(o => cell[o].forEach((z, n) => { if (n) { const w = cell[o][n - 1], fw = (z.cx1[Math.max(0, z.text.search(/\s|$/) - 1)] - z.x) || 0; z.cell = w.endX + fw + 14 > (o === 'a' || o === 'c' ? X - 8 : right) || /[a-z,]$/.test(w.text) && /^[a-z]/.test(z.text) ? 'wrap' : 'line'; } all.push(z); }));
+      put[top] = all; for (let q = top; q <= last; q++) done.add(q);
+    });
+    lines.forEach((l, i) => { if (put[i]) out.push(...put[i]); if (!done.has(i)) out.push(l); });
+    return out;
+  }
   /* ---------- helpers ---------- */
   function fixCode(s) {
     // "System. out. println(" -> "System.out.println("  (the PDF text layer has stray spaces)
@@ -98,7 +142,7 @@
     lines.forEach((l, i) => {
       if (i === 0) { out = l.text; return; }
       const p = lines[i - 1];
-      const wrapped = !p.hard && p.endX >= maxEnd - 28 && !/[;{}]$/.test(p.text.trim()) && !/^[\(\[{}]|^\/\//.test(l.text.trim());
+      const wrapped = l.cell ? l.cell === 'wrap' : !p.hard && p.endX >= maxEnd - 28 && !/[;{}]$/.test(p.text.trim()) && !/^[\(\[{}]|^\/\//.test(l.text.trim());
       out += (wrapped ? ' ' : '\n') + l.text;
     });
     return out.replace(/[ \t]+\n/g, '\n').trim();
@@ -129,6 +173,97 @@
       lines[i].conv = true; n++;
     }
     return n;
+  }
+  /* Which way does THIS paper number its questions and options? "(1)", "(i)", "i.", "Q.1" ... with a) / 1) / (i) options.
+     Every pair of styles is tried; the one that explains the most questions (number, then its options in order) wins,
+     and is rewritten as "1." and a, b, c, d, in the questions and in the answer key. */
+  const roman = x => { x = x.toLowerCase(); if (!/^(?:x{0,3})(?:ix|iv|v?i{0,3})$|^x?l(?:ix|iv|v?i{0,3})$/.test(x) || !x) return 0; const v = { i: 1, v: 5, x: 10, l: 50 }; let t = 0; for (let i = 0; i < x.length; i++) t += v[x[i]] < (v[x[i + 1]] || 0) ? -v[x[i]] : v[x[i]]; return t; };
+  const QS = {
+    dot: { a: '', n: '\\d{1,3}', z: '\\s?\\.(?!\\d)' }, close: { a: '', n: '\\d{1,3}', z: '\\s?\\)' }, paren: { a: '[\\(\\[]\\s?', n: '\\d{1,3}', z: '\\s?[\\)\\]]' },
+    q: { a: 'Q(?:uestion|ues?|n)?\\s*[.:\\-]?\\s*(?:no\\s*\\.?\\s*)?', n: '\\d{1,3}', z: '\\s*(?:[.):,\\-]|(?=\\s))' },
+    rparen: { a: '[\\(\\[]\\s?', n: '[ivxl]{1,7}', z: '\\s?[\\)\\]]', r: 1 }, rclose: { a: '', n: '[ivxl]{1,7}', z: '\\s?\\)', r: 1 }, rdot: { a: '', n: '[ivxl]{1,7}', z: '\\s?\\.', r: 1 } };
+  Object.keys(QS).forEach(k => { const q = QS[k]; q.re = new RegExp('^\\s*' + q.a + '(' + q.n + ')' + q.z + '\\s*(?=\\S)', 'i'); q.val = q.r ? roman : x => +x; });
+  const OS = { L: { re: /(^|\s)[\(\[]?([a-dA-D])\s?[.)\]](?!\w*\()/g, val: x => 'abcd'.indexOf(x.toLowerCase()) + 1 }, N: { re: /(^|\s)\(?([1-4])\)(?=\s*\S)/g, val: x => +x }, R: { re: /(^|\s)[\(\[]?(iv|i{1,3})[.)\]](?=\s*\S)/gi, val: roman } };
+  const Q_HEAD = /^\W*Q(?:uestion|ues?)?\s*[.:\-]?\s*(?:no\s*\.?\s*)?(\d{1,2})\s*[.:)]?\s*(?:[\(\[]?\s*(?:\d{1,3}\s*(?:x|\u00d7|\*)\s*\d{1,3}\s*=?\s*)?\d{0,3}\s*(?:marks?)?\s*[\)\]]?)\W*$/i;
+  // "... 17. b  18." at the end of a line and its "c" on the next one: the number moves down to its answer
+  // "... (C) Assertion is true. (D)" at the end of a line: the label goes down to its own words
+  function dangling(lines) {
+    const edge = Math.max.apply(null, lines.map(l => l.endX));
+    for (let i = 0; i < lines.length - 1; i++) {
+      const l = lines[i], m = !l.hard && l.endX > edge - 70 && /^(.*\S)\s+([(\[]?)([a-dA-D]|[1-4]|iv|i{1,3})(\s?[.)\]])$/.exec(l.text); if (!m || (/\d/.test(m[3]) && /\./.test(m[4]))) continue;
+      const seq = [['a', 'b', 'c', 'd'], ['A', 'B', 'C', 'D'], ['1', '2', '3', '4'], ['i', 'ii', 'iii', 'iv']].find(q => q.includes(m[3])), k = seq.indexOf(m[3]); if (!k) continue;
+      const esc = x => x.replace(/[.()[\]]/g, '\\$&'), before = new RegExp('(?:^|\\s)' + esc(m[2]) + seq[k - 1] + '\\s?' + esc(m[4].trim()) + '\\s*[^\\s,;]'), nx = lines[i + 1];
+      if (!(before.test(m[1]) || (i && !/^\W*(?:ans|correct)/i.test(l.text) && before.test(lines[i - 1].text))) || /^[(\[]?(?:[a-dA-D]|\d{1,3}|iv|i{1,3})\s?[.)\]]/.test(nx.text.trim())) continue;
+      const tag = m[2] + m[3] + m[4]; l.text = m[1]; if (l.cx0) { l.cx0 = l.cx0.slice(0, m[1].length); l.cx1 = l.cx1.slice(0, m[1].length); l.endX = l.cx1[m[1].length - 1]; }
+      nx.text = tag + ' ' + nx.text.trim(); if (nx.cx0) nx.cx0 = nx.cx1 = null;
+    }
+    return lines;
+  }
+  // page numbers and short running titles, also in files of two to four pages
+  function pageMarks(pages, perPage) {
+    if (pages.length < 2) return; const edge = (pp, l) => l.y > pp.p.height * 0.92 || l.y < pp.p.height * 0.08, off = {}, same = {}, key = l => l.text.replace(/\d+/g, '#').replace(/\s+/g, ' ').trim() + '@' + Math.round(l.y / 3), NUM = /^[\s\-\u2013\u2014|~*]*(?:page\s*(?:no\.?)?\s*[:\-]?\s*)?(\d{1,3})(?:\s*(?:of|\/|\|)\s*\d{1,3})?[\s\-\u2013\u2014|~*]*$/i;
+    perPage.forEach(pp => pp.lines.forEach(l => { if (!edge(pp, l)) return; const m = NUM.exec(l.text); if (m) (off[+m[1] - pp.p.num] = off[+m[1] - pp.p.num] || new Set()).add(pp.p.num); (same[key(l)] = same[key(l)] || new Set()).add(pp.p.num); }));
+    const opt = t => /^\W*(?:[a-d]|\d{1,3}|[ivx]{1,5})\s?[.)\]]/i.test(t) || /^\W*(?:ans|correct|sol)/i.test(t);
+    perPage.forEach(pp => { pp.lines = pp.lines.filter(l => { if (!edge(pp, l)) return true; const m = NUM.exec(l.text); if (m && (/page/i.test(l.text) || (off[+m[1] - pp.p.num].size >= 2))) return false; return !(same[key(l)].size === pages.length && !opt(l.text) && l.text.length < 90); }); });
+  }
+  function joinKey(lines) {
+    const kt = lines.findIndex((l, i) => i > 6 && keyTitle(l.text.trim())); if (kt < 0) return;
+    for (let i = kt + 1; i < lines.length - 1; i++) {
+      const m = /^(.*?\S)\s+((?:Q(?:uestion|ues?|n)?\s*[.:\-]?\s*)?[(\[]?(?:\d{1,3}\s?[.):\]\-\u2013=]*|[ivxl]{1,7}\s?[.):\]]+)|Q(?:uestion|ues?|n)?[.:]?)$/i.exec(lines[i].text.trim()); if (!m) continue;
+      const nx = lines[i + 1].text.trim(), num = /\d|[ivxl][.):\]]/i.test(m[2]);
+      if (!/[a-d1-4iv]\s*[.)\]]?$/i.test(m[1]) || !(num ? /^[(\[]?(?:[a-d]|[1-4]|iv|i{1,3})(?:\s?[.)\]]|\s|$)/i : /^\d{1,3}\s?[.):]?\s/).test(nx)) continue;
+      if (num && !/(?:\d|[ivxl])[.):\]\-\u2013=\s]+[(\[]?(?:[a-d]|[1-4]|iv|i{1,3})\s?[.)\]]?\s+\S*.*(?:\d|[ivxl])[.):\]\-\u2013=\s]+[(\[]?(?:[a-d]|[1-4]|iv|i{1,3})\s?[.)\]]?$/i.test(m[1])) continue;
+      lines[i].text = m[1]; lines[i + 1].text = m[2] + ' ' + nx; lines[i].cx0 = lines[i].cx1 = lines[i + 1].cx0 = lines[i + 1].cx1 = null;
+    }
+  }
+  function canon(lines) {
+    const T = lines.map(l => l.text), stop = []; let kt = T.findIndex((t, i) => i > 6 && keyTitle(t.trim())); if (kt < 0) kt = T.length;
+    const optsEnd = (i, from, os, qs) => {           // the options 1..4 after a question: line of the last one
+      let want = 1, end = -1;
+      for (let j = i; j < T.length && j < i + 16; j++) {
+        let t = j === i ? ' '.repeat(from) + T[j].slice(from) : T[j]; if (j > i && want === 1) { const m = qs.re.exec(t); if (m && qs.val(m[1]) === qs.val(qs.re.exec(T[i])[1]) && Q_HEAD.test(T[i].trim())) return -1; } if (j > i && want > 1 && want < 5) { const m = qs.re.exec(t); if (m && want > 2 && qs.val(m[1]) !== want) { const o = new RegExp(os.re.source, 'i').exec(t); if (!o || o.index > 1 || os.val(o[2]) !== want) return want > 2 ? end : -1; } }
+        os.re.lastIndex = 0; let m; while ((m = os.re.exec(t))) { if (os.val(m[2]) === want) { want++; end = j; } if (want === 5) return j; }
+      }
+      return want > 2 ? end : -1;
+    };
+    const run = (qk, ok) => {
+      const qs = QS[qk], os = OS[ok], mem = []; let n = 1, good = 0;
+      for (let i = 0; i < kt; i++) {
+        const m = qs.re.exec(T[i]); if (!m) continue; const v = qs.val(m[1]); if (!v || !(v === n || (v > n && v <= n + 2 && mem.length) || (v === 1 && n > 3))) continue;
+        const e = optsEnd(i, m[0].length, os, qs); if (e < 0) continue; mem.push({ i, v, len: m[0].length, e }); good++; n = v + 1; i = Math.max(i, e);
+      }
+      return { qk, ok, mem, good };
+    };
+    const std = ['dot', 'close', 'q'].map(k => run(k, 'L')).sort((a, b) => b.good - a.good)[0]; let best = std;
+    Object.keys(QS).forEach(q => Object.keys(OS).forEach(o => { const x = run(q, o); if (x.good > best.good + (best === std ? 1 : 0)) best = x; }));
+    if (best.good < 3) return;
+    // "Question 1 [20]" printed above questions that have their own numbers is a heading
+    const at = new Set(best.mem.map(m => m.i));
+    T.forEach((t, i) => { const h = Q_HEAD.exec(t.trim()); if (!h || at.has(i) || i > kt) return; const nx = best.mem.find(m => m.i > i && m.i < i + 10); if (nx && nx.v === 1) { lines[i].text = 'Section ' + h[1]; lines[i].cx0 = lines[i].cx1 = null; T[i] = ''; } });
+    if (best === std && best.qk !== 'q') return;
+    const qs = QS[best.qk], os = OS[best.ok]; let last = 0; const ends = new Set(); best.mem.forEach(m => { for (let k = m.i + 1; k <= m.e; k++) ends.add(k); });
+    const put = (i, len, v) => { const l = lines[i]; const rest = l.text.slice(len), tag = v + '. '; l.text = tag + rest; if (l.cx0) { const pad = a => new Array(tag.length).fill(a[0]).concat(a.slice(len)); l.cx0 = pad(l.cx0); l.cx1 = pad(l.cx1); } };
+    T.forEach((t, i) => {
+      if (i >= kt || ends.has(i)) return; const m = qs.re.exec(t); if (!m) return; const v = qs.val(m[1]), mm = at.has(i);
+      if (mm || v === last + 1) { put(i, m[0].length, v); if (v === 1 && last > 1) lines[i].again = true; last = v; if (best.ok !== 'L') lines[i].conv = true; }
+    });
+    const L = x => { const v = os.val(x); return v >= 1 && v <= 4 ? 'abcd'[v - 1] : ''; };
+    const on = best.ok === 'L' ? '[a-dA-D]' : best.ok === 'N' ? '[1-4]' : '(?:iv|i{1,3})';
+    // options themselves
+    if (best.ok !== 'L') best.mem.forEach(m => { let want = 1; for (let j = m.i; j <= m.e; j++) { const l = lines[j]; os.re.lastIndex = j === m.i ? (String(m.v) + '. ').length - 1 : 0; let x; while ((x = os.re.exec(l.text))) { if (os.val(x[2]) !== want) continue; const a = x.index + x[1].length, len = x[0].length - x[1].length, tag = (/^[\(\[]/.test(x[0].trim()) ? '(' : '') + 'abcd'[want - 1] + ')'; l.text = l.text.slice(0, a) + tag.padEnd(len) + l.text.slice(a + len); want++; os.re.lastIndex = a + len; } } });
+    // answers: "Ans: (ii) text" under a question, and the lines of the key
+    const under = new RegExp('^(\\W*(?:correct\\s+)?(?:ans(?:wer)?|option|correct\\s+option)\\s*(?:is|key)?\\s*[.:\\-\\u2013=]*\\s*(?:option\\s*)?)[\\(\\[]?(' + on + ')(?:\\s?[.)\\]]+\\s*|\\s*$)', 'i');
+    if (best.ok !== 'L') lines.forEach((l, i) => { if (i < kt) l.text = l.text.replace(under, (a, b, c) => b.replace(/[.:\-\u2013=\s]*$/, ': ') + '(' + L(c) + ') '); });
+    const pair = new RegExp('(^|\\s)' + qs.a + '(' + qs.n + ')' + qs.z + '\\s*(?=[\\(\\[]?' + on + '(?:\\s?[.)\\]]|\\s|$))', 'gi'), head = new RegExp('^(\\d{1,3}\\s*[.)\\-\\u2013:=]*\\s*(?:(?:correct\\s+)?(?:ans(?:wer)?|option)\\s*[.:\\-\\u2013=]*\\s*)?)[\\(\\[]?(' + on + ')(?:\\s?[.)\\]]+|(?=\\s|$))', 'i');
+    const kz = qs.r ? '\\s*(?:[.)\\]]\\s*)?[:=\\-\\u2013\\u2014]+' : '', kr = kz && new RegExp('^\\s*[\\(\\[]?(' + qs.n + ')' + kz + '\\s*(?=\\S)', 'i');
+    let kn = 0;
+    for (let i = kt + 1; i < lines.length; i++) {
+      const l = lines[i], t0 = l.text; let t = t0, any = false;
+      t = t.replace(pair, (a, sp, n) => { const v = qs.val(n); if (!v || !(v === kn + 1 || v === 1 || (v > kn && v <= kn + 3))) return a; kn = v; any = true; return sp + v + '. '; });
+      if (!any) { const m = qs.re.exec(t) || (kr && kr.exec(t)); if (m) { const v = qs.val(m[1]); if (v === kn + 1 || (v === 1 && kn !== 1)) { kn = v; t = v + '. ' + t.slice(m[0].length); } } }
+      if (best.ok !== 'L') t = t.split(/(?=(?:^|\s)\d{1,3}\s*[.\-\u2013:=]+\s)/).map(x => { const w = /^\s*/.exec(x)[0]; return w + x.slice(w.length).replace(head, (a, b, c) => L(c) ? b + L(c).toUpperCase() + '. ' : a); }).join('').replace(/\.\s+$/, '');
+      if (t !== t0) { l.text = t; l.cx0 = l.cx1 = null; }
+    }
   }
   /* no question numbers at all: every block of options gets one */
   function addNumbers(lines) {
@@ -164,7 +299,10 @@
   function parse(pages) {
     const warnings = [], report = { pages: pages.length, textChars: 0 };
     // lines per page
-    const perPage = []; pages.forEach(p => { const c = splitColumns(p.items, p.width); (c || [Object.assign(p.items, { x0: -1e9, x1: 1e9 })]).forEach(g => perPage.push({ p, x0: g.x0, x1: g.x1, lines: buildLines(g, p.num) })); });
+    const perPage = []; const cols = pages.map(p => splitColumns(p.items, p.width)), cuts = cols.filter(Boolean).map(c => c[1].x0).sort((a, b) => a - b), cutAt = cuts.length ? cuts[Math.floor(cuts.length / 2)] : 0;
+    // the last page of a two-column paper may hold only a few lines: same columns, unless something is printed across them
+    if (cutAt) pages.forEach((p, i) => { if (cols[i]) return; const its = p.items.filter(t => t.str && t.str.trim()), L = its.filter(t => t.x < cutAt - 2), R = its.filter(t => t.x >= cutAt - 2); if (R.length && L.length && Math.min.apply(null, R.map(t => t.x)) < cutAt + p.width * 0.05 && !L.some(t => t.x + (t.w || 0) > cutAt + 6)) cols[i] = [Object.assign(p.items.filter(t => t.x < cutAt - 2), { x0: -1e9, x1: cutAt }), Object.assign(p.items.filter(t => t.x >= cutAt - 2), { x0: cutAt, x1: 1e9 })]; });
+    pages.forEach((p, pi) => { const c = cols[pi]; (c || [Object.assign(p.items, { x0: -1e9, x1: 1e9 })]).forEach(g => perPage.push({ p, x0: g.x0, x1: g.x1, lines: buildLines(g, p.num) })); });
     perPage.forEach(pp => pp.lines.forEach(l => (report.textChars += l.text.length)));
     report.scanned = perPage.filter(pp => pp.lines.reduce((a, l) => a + l.text.length, 0) > 80).length < Math.max(1, pages.length * 0.3); // hardly any readable text
     // drop repeating headers / footers (only in the top / bottom strip of the page)
@@ -189,7 +327,14 @@
         return true;
       });
     });
+    pageMarks(pages, perPage);
+    { // a cell or an option may go on at the top of the next page: heights are counted straight through the file
+      let base = 0; perPage.forEach((pp, k) => { if (!pp.lines.length) return; const y0 = Math.max.apply(null, pp.lines.map(l => l.y)), y1 = Math.min.apply(null, pp.lines.map(l => l.y)); pp.lines.forEach(l => { l.vy = base - (y0 - l.y); l.pp = k; }); base -= y0 - y1 + 1.15 * (pp.lines[pp.lines.length - 1].h || 10); });
+      let at = 0; const g = dangling(grid([].concat(...perPage.map(pp => pp.lines)))); perPage.forEach(pp => (pp.lines = [])); g.forEach(l => { at = Math.max(at, l.pp); perPage[l.cell || at > l.pp ? at : l.pp].lines.push(l); });
+    }
     const every = [].concat(...perPage.map(pp => pp.lines));
+    joinKey(every);
+    canon(every);
     if (addNumbers(every)) warnings.push('This paper has no question numbers, so I numbered the questions in order.');
     relabel(every);
     // right margin of the text = where wrapped lines end
@@ -201,7 +346,7 @@
     const segs = {}; // page -> [{y, block}]
     let colNow = null; const addSeg = (page, y, block) => (segs[page] = segs[page] || []).push({ y, block, x0: colNow.x0, x1: colNow.x1 });
     let keyTop = false, keyRow = null; const keyLast = () => (lastN || Infinity);
-    let keyPageStart = null, restart = false, off = 0, keySec = 0, keyRaw = 0; const offs = [0]; let matchSkip = false, matched = 0;
+    let keyBreak = false, keyPageStart = null, restart = false, off = 0, keySec = 0, keyRaw = 0; const offs = [0]; let matchSkip = false, matched = 0;
 
     /* An answer key is known by what stands in it, whatever its heading says: from this line on the numbers of
        questions already read come again, each followed by an option letter or by the wording of one of its options. */
@@ -231,6 +376,7 @@
       return false;
     };
     const isTermKey = i => /[-\u2013\u2014:]\s*[\(\[]?[a-dA-D]\s*[.)\]]\s*\S/.test(every[i].text) || (/^\D/.test(every[i].text.trim()) && !/(multiple[\s-]*choice|^\s*section\b)/i.test(every[i].text));
+    every.forEach(l => { if (/^\W*(?:(?:section|part|group)\s*[-:\u2013]?\s*(?:[A-H]|[IVX]{1,4}|\d)|question\s*(?:no\.?\s*)?\d{1,2})\s*[-:.)\u2013]?\s*(?:[(\[]?\s*\d{1,3}\s*(?:marks?)?\s*[)\]]?)?\W*$/i.test(l.text.trim())) l.head = true; });
     let gi = -1;
     for (const pp of perPage) {
       const H = pp.p.height; colNow = pp;
@@ -253,8 +399,9 @@
           t = t.replace(/^\W*(?:Q(?:uestion|ues?|n)?|ans(?:wer)?)\s*[.:\-]?\s*(?:no\s*\.?\s*)?(?=\d{1,3}\s*(?:[.):=\-\u2013\u2014\u2192]|\s))/i, '');
           { const z = t.match(/^(\d{1,3})\s*[:=\-\u2013\u2014\u2192>]+\s*(\S.*)$/) || t.match(/^(\d{1,3})\s{2,}(\S.*)$/) || t.match(/^(\d{1,3})\s+([A-D]\s.*)$/); if (z && LETTERED.test(z[2].replace(/^([a-dA-D])\s+/, '$1. '))) t = z[1] + '. ' + z[2].replace(/^([a-dA-D])\s+/, '$1. '); }
           { const w = t.match(/^(\d{1,3})(\s*[.,):;]*\s*)(?=[\(\[]?(?:[A-D](?:[\s.,:)\]=]|$)|[a-d]\s*[.)\]]))/), le = keyEntries[keyEntries.length - 1]; if (w && (/[.):]\s*$/.test(w[2]) || !le || +w[1] === (keyRaw || 0) + 1)) t = w[1] + '. ' + t.slice(w[0].length).replace(/^([A-Da-d]),\s/, '$1. '); }
+          if (keyEntries.length && l.head) { keyBreak = true; continue; }
           if (/^(s\.?\s*no\.?)?\s*expected\s*answers?$/i.test(t) || /^s\.?\s*no\.?$/i.test(t)) continue;
-          const keyN = raw => { if (raw <= keyRaw && raw === 1 && keySec + 1 < offs.length) keySec++; keyRaw = raw; return raw + offs[keySec]; };
+          const keyN = raw => { if (raw <= keyRaw && (raw === 1 || keyBreak) && keySec + 1 < offs.length) keySec++; keyBreak = false; keyRaw = raw; return raw + offs[keySec]; };
           // compact key lines such as "1. B   2. (a)   3-C   4) D" — one or several answers on a line, in any order
           const prs = pairsOf(t);
           if (prs.length) { prs.forEach(x => { const n = keyN(x[0]); if (n <= keyLast()) keyEntries.push({ n, lines: [Object.assign({}, l, { text: prs.length === 1 ? t.replace(/^\W*\d{1,3}\s*[.):=\-\u2013\u2014]*\s*/, '') : x[1] })], tag: null }); }); keyRow = null; continue; }
@@ -268,7 +415,7 @@
           }
           const km = t.match(/^(\d{1,3})\s*[.)]\s*(\([a-dA-D]\).*)$/) || t.match(/^(\d{1,3})\s*[.)]\s+(.*)$/) || t.match(/^(\d{1,3})\s*[.)]$/) || t.match(/^(\d{1,3})\s+(\(?[a-dA-D]\)(?:\s.*)?)$/);
           { const kp = t.match(/^[\(\[]\s*([a-dA-D])\s*[\)\]]/); if (kp) keyPlain.push(l); }
-          const kn = km ? (+km[1] === 1 && keyRaw > 1 && keySec + 1 < offs.length ? 1 + offs[keySec + 1] : +km[1] + offs[keySec]) : 0;
+          const kn = km ? ((+km[1] === 1 ? keyRaw > 1 : keyBreak && +km[1] <= keyRaw) && keySec + 1 < offs.length ? +km[1] + offs[keySec + 1] : +km[1] + offs[keySec]) : 0;
           const lastE = keyEntries[keyEntries.length - 1];
           if (lastE && lastE.prov && km && kn <= lastE.n) { const x = keyEntries.pop(); keyEntries[keyEntries.length - 1].lines.push(...x.lines); }
           if (km && kn > (keyEntries.length ? keyEntries[keyEntries.length - 1].n : 0) && kn <= keyLast()) {
@@ -292,7 +439,9 @@
         }
         if (t.length < 70 && /^(?:section|part|group)\s*[-:\u2013]?\s*(?:[A-H]|[IVX]{1,4}|\d)\b(?!\s+(?:of|is|was)\b)/i.test(t)) { section = { kind: null, marks: null, title: '' }; cur = null; restart = true; matchSkip = false; addSeg(pp.p.num, l.y + 12, null); continue; }
         if (/^\W*(?:Q?\d{0,3}\W*)?match\s+(?:the\s+)?(?:following|columns?)/i.test(t)) { matchSkip = true; matched++; cur = null; restart = true; const mn = /^\W*Q?\.?\s*(\d{1,3})/i.exec(t); if (mn && +mn[1] + off === lastN + 1) lastN++; addSeg(pp.p.num, l.y + 12, null); continue; }
+            if (l.again) restart = true;
         // new question?
+
         if (restart && offs.length && lastN) { const r1 = t.match(/^1\s*[.)]\s+\S/); if (r1) { off = lastN; offs.push(off); restart = false; } else if (/^\d{1,3}\s*[.)]\s+\S/.test(t)) restart = false; }
         if (matchSkip) { const nx = t.match(/^(\d{1,3})\s*[.)]\s+\S/); if (!(nx && +nx[1] + off === lastN + 1 && +nx[1] > 1)) continue; matchSkip = false; }
         let sm = t.match(/^(\d{1,3})\s*\.?\s+(\[[^\]]+\])\s*(.*)$/) ;
@@ -313,7 +462,7 @@
           continue;
         }
         const am = cur && t.match(/^[\(\[]?\s*(?:correct\s+)?(?:ans(?:wer)?|key|correct\s+option)\s*(?:is|key)?\s*[.:\-\u2013=\s\)\]]*\s*(?:option\s*)?[\(\[\{]?\s*([a-dA-D])(?:\s*[\)\]\}.]|\s*$|\s+[-\u2013=])/i);
-        if (am && cur.section.kind !== 'written') { cur.inlineKey = am[1].toLowerCase(); continue; }
+        if (am && cur.section.kind !== 'written') { cur.inlineKey = am[1].toLowerCase(); cur.ansAt = cur.lines.length; continue; }
         const at = cur && t.match(/^(?:ans(?:wer)?|solution|sol)\s*(?:is\s*)?[.:\-\u2013=]+\s*(.*)$/i);
         if (at) { cur.ans = [Object.assign({}, l, { text: at[1] })]; continue; }
         if (cur && cur.ans) { cur.ans.push(l); continue; }
@@ -322,22 +471,41 @@
       }
     }
     report.maxEnd = 0;
+    // the number after the last question stands somewhere in the paper: something was not read
+    { const last = blocks[blocks.length - 1], nx = last && last.n - off + 1, re = new RegExp('(?:^|\\s)[(\\[]?' + nx + '\\s?[.)\\]]\\s+[A-Z][a-z]+ \\S+ \\S'); if (last && last.lines.some(l => re.test(l.text))) keyNotes0.push('Q' + (last.n + 1) + ' seems to be printed in this paper but could not be read. Please check the last questions.'); }
 
     /* ---- build question objects ---- */
     const questions = [];
     for (const b of blocks) {
       const maxEnd = rightEdge;
       const opts = {}, order = [];
-      let glyph = null;
+      let glyph = null, twice = '';
       const stemLines = [];
       let lastOpt = null;
       const isMcqSection = b.section.kind === 'mcq' || b.section.kind === null;
       const expanded = [];
-      for (const l of b.lines) { if (isMcqSection) splitInline(l).forEach(x => expanded.push(x)); else expanded.push(l); }
+      let seen = '', shape = null;                       // the last option met, and the way its label is written
+      const shp = t => { const m = /^([(\[{]?)\s*([a-dA-D])\s?([.)\]}])/.exec(t.trim()); return m ? m[1] + (m[2] < 'a' ? 'A' : 'a') + m[3] : null; };
+      // the answer line printed the option's words too, and they went on to a second line
+      if (b.ansAt && b.inlineKey) { const all = loose(b.lines.slice(0, b.ansAt).map(l => l.text).join(' ')); let k = b.ansAt; while (k < b.lines.length && k < b.ansAt + 4 && loose(b.lines[k].text).length > 3 && all.includes(loose(b.lines[k].text))) k++; b.lines.splice(b.ansAt, k - b.ansAt); }
+      for (const l of b.lines) {
+        if (!isMcqSection || l.cell) { expanded.push(l); continue; }
+        let parts = splitInline(l);
+        const at = parts.length > 1 ? parts[0].from : -1, next = seen && seen !== 'd' ? String.fromCharCode(seen.charCodeAt(0) + 1) : '';
+        if (parts.length > 1 && at > 0) {                // words before the first label: the end of the question, or of the option above
+          const head = l.text.slice(0, at).trim();
+          if ((head.match(/[A-Za-z0-9]/g) || []).length > 1) parts.unshift(Object.assign({}, l, { text: head, cx0: null, cx1: null, endX: parts[0].x, cell: seen ? 'wrap' : undefined }));
+        } else if (parts.length === 1 && next && shape) { // "... explanation of (A).   c) Assertion is true" : the next label in the middle of a line
+          const re = /\s([(\[{]?\s*([a-dA-D])\s?[.)\]}])\s+(?=\S)/g; let m;
+          while ((m = re.exec(l.text))) if (m[2].toLowerCase() === next && shp(m[1]) === shape) { const p0 = m.index + 1, x = l.cx0 ? l.cx0[p0] : l.x; parts = [Object.assign({}, l, { text: l.text.slice(0, p0).trim(), cx0: null, cx1: null, endX: x, cell: shp(l.text) ? undefined : 'wrap' }), Object.assign({}, l, { text: l.text.slice(p0), x, cx0: null, cx1: null, inline: true })]; break; }
+        }
+        parts.forEach(x => { if (!x.cell) { const h = shp(x.text), k = h && /[a-d]/i.exec(x.text)[0].toLowerCase(); if (h && (seen || k === 'a')) { seen = k; shape = h; } } expanded.push(x); });
+      }
       for (const l of expanded) {
+        if (l.cell && lastOpt) { opts[lastOpt].push(l); continue; }
         const om = isMcqSection ? l.text.trim().match(/^(?:[^\w\(\[\{]{0,3}|[vVxX]\s)\s*[\(\[\{]\s*([a-dA-D])\s*[\)\]\}]\s*(.*)$/) || l.text.trim().match(l.inline ? /^([a-dA-D])\s*[\)\].:]\s*(.*)$/ : /^([a-dA-D])(?:\s*[\)\].:]\s+|\s?\)\s*|\.(?=\d))(.*)$/) : null;
         if (om && (order.length === 0 ? om[1].toLowerCase() === 'a' : true)) {
-          lastOpt = om[1].toLowerCase(); if (!opts[lastOpt]) order.push(lastOpt);
+          lastOpt = om[1].toLowerCase(); if (!opts[lastOpt]) order.push(lastOpt); else if (l.conf !== undefined && l.conf < 100) twice = lastOpt;
           let ot = om[2];
           if (TICK_RE.test(ot)) { (glyph = glyph || {})[lastOpt] = true; ot = ot.replace(TICK_RE, '').trim(); }
           opts[lastOpt] = [Object.assign({}, l, { text: ot })];
@@ -363,6 +531,10 @@
         if (!isMcq) q.answerText = at; else { const k = Object.keys(q.options).filter(o => nm(q.options[o]) && nm(q.options[o]) === nm(at)); if (k.length === 1) q.answer = k[0]; else q.answerText = at; }
       }
       if (isMcq && /(?:^|\s)[\(\[]?[eE][\)\].]\s*\S/.test(q.options.d || '')) q.five = true;
+      if (twice && isMcq) q.twice = twice;
+      if (isMcq && stemLines.some(l => /^\s*[(\[][b-dB-D]\s?[)\]]\s*\S/.test(l.text))) q.lost = true;
+      // a bracket that opens as one kind and closes as another is a slip of the scan reader
+      if (b.lines.some(l => l.conf !== undefined && l.conf < 100) && [q.text].concat(Object.values(q.options || {})).some(t => { const st = []; for (const c of String(t)) { if ('([{'.includes(c)) st.push(c); else if (')]}'.includes(c)) { if ('([{'.indexOf(st.pop()) !== ')]}'.indexOf(c)) return true; } } return st.some(c => c !== '{'); })) q.unclear = true;
       if (b.conv) q.conv = true;
       if (b.lines.some(l => l.conf < 58)) q.unclear = true;
       q._b = b;
@@ -409,7 +581,10 @@
     // True / False questions become two-option MCQs, so they are marked exactly
     questions.forEach(q => { const tf = /^\W*(true|false|t|f)\b\W*$/i.exec(q.answerText || ''); if (q.kind === 'written' && (/true\s*(?:\/|or|and)\s*false/i.test(q.section + ' ' + q.text) || /\(\s*t\s*\/\s*f\s*\)/i.test(q.text))) { q.kind = 'mcq'; q.marks = 1; q.options = { a: 'True', b: 'False' }; q.answer = tf ? (/^t/i.test(tf[1]) ? 'a' : 'b') : ''; if (tf) q.answerText = ''; q.text = q.text.replace(/\s*[\(\[]\s*(?:true\s*(?:\/|or)\s*false|t\s*\/\s*f)\s*[\)\]]\s*$/i, ''); } });
     if (offs.length > 1) keyNotes.push('The numbering starts again in each section, so I numbered the questions straight through (1 to ' + lastN + ').');
+    if (pages.some(p => p.lookAlike)) keyNotes.push('The answers in this scan are printed as (i), (ii), (iii), which look alike in a scan. Please check every answer with the paper.');
     if (matched) keyNotes.push('"Match the following" can\'t be read as a question. Please add it by hand with Edit questions.');
+    questions.forEach(q => { if (q.lost) keyNotes.push('Q' + q.num + ': an option seems to be inside the question text. Please compare it with the paper.'); delete q.lost; });
+    questions.forEach(q => { if (q.twice) keyNotes.push('Q' + q.num + ': option (' + q.twice + ') was found twice in the scan. Please compare its options with the paper.'); delete q.twice; });
     questions.forEach(q => { if (q.five) keyNotes.push('Q' + q.num + ': has a fifth option (e). Only A to D are supported, please check it.'); delete q.five; delete q.conv; });
     questions.forEach(q => { if (q.kind === 'mcq') q.keyAnswer = q.answer || ''; });
 
